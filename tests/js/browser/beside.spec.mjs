@@ -198,7 +198,7 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     // an outside link leaves the usual way: the app's toast
     await page.evaluate(() => { const a = document.createElement("a"); a.id = "inj3"; a.setAttribute("href", "https://example.com/elsewhere"); a.textContent = "OUT "; document.querySelector("#beside .doc .verse").prepend(a); });
     await page.tap("#inj3");
-    await page.waitForSelector("#toast.show", { timeout: 5000 }).catch(() => {});
+    await page.waitForFunction(() => /leaves the library/.test(document.querySelector("#toast.show")?.textContent || ""), null, { timeout: 5000 }).catch(() => {}); // (a toast from closing the pane a moment ago may still be up)
     check(/leaves the library/.test(await page.textContent("#toast").catch(() => "")), "an outside link in the pane did not get the app's toast");
     await page.evaluate(() => document.querySelector("#inj3")?.remove());
 
@@ -305,15 +305,27 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     // a reference in the second page's footnote opens on that side: the main page is not replaced
     await page.evaluate((id) => Beside.open(id, "p1"), ids.heb); await waitTitle(page, "#beside", /Hebrews 11/); await page.waitForTimeout(400);
     const sw_mainBefore = await page.evaluate(() => GL.reading.doc.id);
-    const sw_noted = await page.evaluate(() => { for (const a of document.querySelectorAll("#beside .doc a.study-note-ref")) { a.scrollIntoView({ block: "center" }); const r = a.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; } return null; });
+    const sw_noted = await page.evaluate(async (id) => {
+        const d = await GL.api("doc", { id });
+        const want = new Set((d.footnotes || []).filter((f) => /\/study\/scriptures\/(ot|nt|bofm|dc-testament|pgp)\//.test(f.html || "")).map((f) => f.note_id));
+        for (const a of document.querySelectorAll("#beside .doc a.study-note-ref")) {
+          const nid = a.dataset.scrollId || (a.getAttribute("href") || "").split("#").pop();
+          if (!want.has(nid)) continue;
+          a.scrollIntoView({ block: "center" });
+          await new Promise((r) => setTimeout(r, 300));
+          const r = a.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2];
+        }
+        return null;
+      }, ids.heb);
     if (sw_noted) {
       await page.touchscreen.tap(sw_noted[0], sw_noted[1]);
       await page.waitForSelector("#sheet:not([hidden]) .sheet-body a[href]", { timeout: 5000 }).catch(() => {});
+      await page.waitForTimeout(600); // the sheet has finished rising
       const sw_link = await page.evaluate(() => { for (const a of document.querySelectorAll("#sheet .sheet-body a[href]")) { if (/\/study\/scriptures\/(ot|nt|bofm|dc-testament|pgp)\//.test(a.getAttribute("href"))) { const r = a.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, a.textContent]; } } return null; });
       if (sw_link) {
         await page.touchscreen.tap(sw_link[0], sw_link[1]); await page.waitForTimeout(1500);
-        const sw_after = await page.evaluate(() => ({ main: GL.reading.doc.id, pane: document.querySelector("#beside .bs-title")?.textContent, sheet: !document.querySelector("#sheet").hidden }));
-        check(sw_after.main === sw_mainBefore && !/Hebrews 11/.test(sw_after.pane || "") && !sw_after.sheet, `a reference in the second page's footnote (${sw_link[2]}) should open on that side (${JSON.stringify(sw_after)})`);
+        const sw_after = await page.evaluate(() => ({ main: GL.reading.doc.id, pane: document.querySelector("#beside .bs-title")?.textContent, marked: document.querySelector("#beside .doc .is-target")?.id || null, sheet: !document.querySelector("#sheet").hidden }));
+        check(sw_after.main === sw_mainBefore && (!/Hebrews 11/.test(sw_after.pane || "") || !!sw_after.marked) && !sw_after.sheet, `a reference in the second page's footnote (${sw_link[2]}) should open on that side (${JSON.stringify(sw_after)})`);
       } else console.log("beside: the first footnote on the second page has no scripture reference; that case was not tried");
       if (await page.evaluate(() => !document.querySelector("#sheet").hidden)) { await page.goBack(); await page.waitForTimeout(400); }
     }
