@@ -30,8 +30,9 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     });
     // in
     const before = await st();
-    const btn = await tapEl("#reader .reader-bar .fs-btn");
-    check(btn && btn[2] >= 36 && btn[3] >= 36, `${name}: the full screen button is a real target in the page's bar (${btn})`);
+    const way = name === "ipad" ? "#tabs .fs-rail" : "#reader .reader-bar .fs-btn"; // the rail on an iPad, the page's bar on a phone
+    const btn = await tapEl(way);
+    check(btn && btn[2] >= 36 && btn[3] >= 36, `${name}: the full screen button is a real target (${btn})`);
     let s = await st();
     check(s.fs && !s.tabs && !s.bar && !s.readerBar && s.out, `${name}: full screen leaves the page alone on the screen (${JSON.stringify(s)})`);
     if (name === "ipad") check(!s.list && s.readerW >= viewport.width - 2, `${name}: the list and the rail are gone and the page has the whole width (${s.readerW})`);
@@ -50,10 +51,10 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     if (name === "ipad") check(s.list && s.docLeft === before.docLeft, `${name}: the list is back where it was (${s.docLeft} and ${before.docLeft})`);
     check(s.eye && mid.eye && Math.abs(Number(s.eye.id.slice(1)) - Number(mid.eye.id.slice(1))) <= 2, `${name}: and the place read to in full screen is kept (${JSON.stringify(mid.eye)} to ${JSON.stringify(s.eye)})`);
     // Escape leaves it too; leaving the page ends it
-    await tapEl("#reader .reader-bar .fs-btn");
+    await tapEl(way);
     await page.keyboard.press("Escape"); await page.waitForTimeout(300);
     check(!(await st()).fs, `${name}: Escape leaves full screen`);
-    await tapEl("#reader .reader-bar .fs-btn");
+    await tapEl(way);
     await page.goBack(); await page.waitForTimeout(700);
     check(!(await page.evaluate(() => document.body.classList.contains("fs") && document.querySelector("#reader").hidden)), `${name}: full screen does not outlive the page`);
 
@@ -90,6 +91,7 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
       // not there with nothing to divide
       await page.goto(BASE + "#"); await page.waitForTimeout(900);
       check(!(await page.evaluate(() => { const d = document.querySelector(".ld-div"); return !d.hidden && !!d.offsetHeight; })), "ipad: no line where there is only the list");
+      check(await page.evaluate(() => document.querySelector("#tabs .fs-rail").disabled), "ipad: with no page open, Full in the rail is off");
     } else {
       check(await page.evaluate(() => { const d = document.querySelector(".ld-div"); return !d || d.hidden || !d.offsetHeight; }), "iphone: no line to drag on a phone");
     }

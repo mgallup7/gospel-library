@@ -1912,6 +1912,14 @@ body.fs #reader .doc, body.fs #beside .doc { padding-top: calc(22px + var(--safe
 .fs-out svg { width: 22px; height: 22px; }
 .fs-out:active { opacity: 1; background: var(--chrome-2); }
 .reader-bar .fs-btn { flex: none; color: var(--accent); }
+.fs-rail { display: none; }
+@media (min-width: 760px) and (min-height: 500px) {
+  .reader-bar .fs-btn { display: none; } /* an iPad has it in the rail */
+  .tabs .fs-rail { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; position: relative; height: clamp(58px, calc(var(--reading-size) * 3.4), 78px); color: var(--ink-2); font-size: var(--ui-11); font-weight: 500; line-height: 1.1; letter-spacing: .01em; }
+  .fs-rail:disabled { opacity: .38; }
+  .fs-rail:active:not(:disabled) .tab-ic, .fs-rail:hover:not(:disabled) .tab-ic { background: var(--chrome-2); }
+  .fs-rail:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; border-radius: var(--r-card); }
+}
 .reader-bar .fs-btn svg { width: 21px; height: 21px; }
 body.presenting .fs-out { display: none; }
 

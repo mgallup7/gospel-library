@@ -1554,7 +1554,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     const b = document.body.classList;
     b.toggle("list-only", readerPane.hidden && panelPane.hidden);
     syncAwake();
-    try { if (Full.on && readerPane.hidden) Full.set(false); } catch (_) {}
+    try { Full.sync(); if (Full.on && readerPane.hidden) Full.set(false); } catch (_) {}
     const bar = !!readerPane.querySelector(":scope > .select-bar");
     readerPane.classList.toggle("selecting", bar); // the pane is a column while the bar is up, the bar ordered last
     b.toggle("sel-up", bar && !readerPane.hidden);
@@ -1797,12 +1797,17 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       native(on);
       say(on ? "Full screen" : "Full screen off");
       if (on) try { out.focus({ preventScroll: true }); } catch (_) {}
-      else try { $(".reader-bar .fs-btn", readerPane)?.focus({ preventScroll: true }); } catch (_) {}
+      else try { (wide() ? $("#tabs .fs-rail") : $(".reader-bar .fs-btn", readerPane))?.focus({ preventScroll: true }); } catch (_) {}
       try { measureBar(); } catch (_) {}
       window.dispatchEvent(new Event("resize")); // the panes re-measure (bars, the second page's stops)
     }
     document.addEventListener("keydown", (e) => { if (on && e.key === "Escape" && !e.defaultPrevented && !overlay) { e.preventDefault(); set(false); } });
-    return { set, get on() { return on; } };
+    // On an iPad the way in is in the rail, under Split, where there is always room (the page's
+    // bar is full: one more button there folded the text sizes away). On a phone it is in the bar.
+    const rail = el("button", { type: "button", class: "fs-rail", disabled: true, "aria-label": "Full screen: the page alone", title: "Full screen", onclick: () => set(true) }, [el("span", { class: "tab-ic", html: ICON_FULL }), el("span", { class: "tab-lb", text: "Full" })]);
+    const seat = () => { const gap = $("#tabs .tabs-gap"); if (gap && !rail.isConnected) gap.before(rail); };
+    if (document.readyState === "complete") setTimeout(seat, 0); else window.addEventListener("load", () => setTimeout(seat, 0));
+    return { set, get on() { return on; }, sync: () => { rail.disabled = readerPane.hidden; } };
   })();
 
   // The line between the list and the page can be dragged, on an iPad, to give either more room;
