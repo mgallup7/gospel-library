@@ -494,6 +494,33 @@ const methods = {
   async speakers({ q }) { need(); return speakers(q); },
   async browse({ collection }) { need(); return browse(collection); },
   async book({ uri, id }) { need(); return bookToc(uri, id); },
+  // Every hymn by its number, for the number pad: the two hymnbooks never share a number
+  // (1 to 341, and 1001 on), so the number alone names the hymn. Seven hymns are held without
+  // their words (licensing); the pad says so before one is opened.
+  async hymns() {
+    need();
+    let found;
+    try {
+      found = rows(`SELECT d.id, d.title, d.subtitle, b.uri AS book_uri, b.title AS book FROM documents d
+                    JOIN collections c ON c.id = d.collection_id LEFT JOIN books b ON b.id = d.book_id
+                    WHERE c.slug = 'hymns' AND d.subtitle GLOB '[0-9]*'`);
+    } catch (_) { return { hymns: [], books: [] }; } // a library from before subtitles were kept
+    let bare = new Set();
+    try { bare = new Set(rows(`SELECT DISTINCT document_id AS id FROM paragraphs WHERE paragraphs MATCH '"due to licensing limitations"'`).map((r) => Number(r.id))); } catch (_) {}
+    const hymns = [];
+    for (const d of found) {
+      if (!/^\d{1,4}$/.test(d.subtitle)) continue;
+      hymns.push({ n: Number(d.subtitle), id: d.id, title: d.title, book_uri: d.book_uri, words: !bare.has(Number(d.id)) });
+    }
+    hymns.sort((x, y) => x.n - y.n);
+    const books = [];
+    for (const h of hymns) {
+      let b = books.find((x) => x.uri === h.book_uri);
+      if (!b) { b = { uri: h.book_uri, title: found.find((d) => d.book_uri === h.book_uri).book, first: h.n, last: h.n, count: 0 }; books.push(b); }
+      b.last = Math.max(b.last, h.n); b.first = Math.min(b.first, h.n); b.count++;
+    }
+    return { hymns, books };
+  },
   async recent() { need(); return recent(); },
   // The Come, Follow Me lesson for this week (and the next), from the lesson titles' dates.
   async thisWeek({ today = null } = {}) { need(); return thisWeek(today ? new Date(today) : new Date()); },

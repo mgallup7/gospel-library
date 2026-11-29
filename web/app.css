@@ -1856,3 +1856,47 @@ body.gest #reader .doc, body.gest #beside .doc { touch-action: pan-y; } /* two f
 .twin-line .text-btn.small { min-height: 32px; position: relative; }
 .twin-line .text-btn.small::after { content: ""; position: absolute; inset: -6px 0; }
 body.presenting .twin-wrap { display: none; }
+
+/* ---- hymns: the number pad, today's hymns, the bar under an open hymn ---- */
+.toc-row.hymn .s { font-size: var(--ui-16); color: var(--ink); font-variant-numeric: tabular-nums; }
+.toc-row.hymn-book .s { font-variant-numeric: tabular-nums; }
+.home.hymns-home { display: flex; flex-direction: column; padding-bottom: 0; min-height: 100%; }
+@media (max-width: 759px), (max-height: 499px) { .home.hymns-home { min-height: calc(100dvh - var(--bar-real, calc(var(--bar-h) + var(--safe-top))) - var(--tabs-h)); } }
+body.hymns-up #list { padding-bottom: 0; }
+.hymn-today { padding: 10px 16px 12px; border-bottom: 1px solid var(--rule); }
+.hymn-today-head { display: flex; align-items: center; justify-content: space-between; font: 600 var(--ui-13) var(--sans); color: var(--ink-2); min-height: 32px; }
+.hymn-chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; min-width: 0; }
+.hymn-chips::-webkit-scrollbar { display: none; }
+.hymn-chips[hidden] { display: none; }
+.hymn-chip { flex: none; min-width: 52px; height: 44px; padding: 0 12px; border-radius: var(--r-ctl); background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule); font: 600 19px var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); touch-action: manipulation; }
+.hymn-today .hymn-chip { background: var(--chrome); box-shadow: none; }
+.hymn-chip.sung { color: var(--ink-3, var(--ink-2)); }
+.hymn-chip.on { background: var(--accent); color: #fff; box-shadow: none; }
+.hymn-chip:active { background: var(--chrome-2); }
+.hymn-dock { position: sticky; bottom: var(--tabs-h); z-index: 4; margin-top: auto; background: var(--chrome); border-top: 1px solid var(--rule); padding: 10px calc(16px + var(--safe-right)) calc(12px + max(0px, var(--safe-bottom) - var(--tabs-h))) calc(16px + var(--safe-left)); }
+.hymn-pad { max-width: 440px; margin: 0 auto; font-family: var(--sans); touch-action: manipulation; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.hp-show { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 4px 8px; }
+.hp-num { font: 700 34px/1 var(--serif); font-variant-numeric: tabular-nums; color: var(--ink); min-width: 1.2em; }
+.hp-num:empty { display: none; }
+.hp-name { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; text-align: left; gap: 2px; min-height: 44px; justify-content: center; }
+.hp-title { font: var(--ui-17)/1.25 var(--serif); color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hp-book { font-size: var(--ui-12); color: var(--ink-2); }
+.hp-ask { font-size: var(--ui-17); color: var(--ink-3, var(--ink-2)); }
+.hp-add { flex: none; height: 44px; padding: 0 12px; border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--accent); font: 600 var(--ui-15) var(--sans); white-space: nowrap; }
+.hp-add:disabled { opacity: .35; }
+.hp-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.hp-key { height: 56px; border-radius: var(--r-ctl); background: var(--paper); box-shadow: inset 0 0 0 1px var(--rule); font: 500 26px var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); display: inline-flex; align-items: center; justify-content: center; touch-action: manipulation; }
+.hp-key:active:not(:disabled) { background: var(--chrome-2); }
+.hp-key:disabled { color: var(--ink-3, var(--ink-2)); opacity: .35; }
+.hp-del { background: transparent; box-shadow: none; }
+.hp-del svg { width: 28px; height: 28px; }
+.hp-open { background: var(--accent); color: #fff; box-shadow: none; font: 600 var(--ui-17) var(--sans); }
+.hp-open:disabled { background: var(--accent); color: #fff; opacity: .35; }
+.hp-open:active:not(:disabled) { background: var(--accent); opacity: .85; }
+.hymn-bar { position: sticky; bottom: 0; z-index: 3; display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 4px calc(12px + var(--safe-right)) calc(4px + var(--safe-bottom)) calc(24px + var(--safe-left)); background: var(--chrome); border-top: 1px solid var(--rule); font-family: var(--sans); }
+.hymn-bar .spacer { flex: 1; }
+.hymn-bar .hymn-number { flex: none; height: 44px; padding: 0 12px; font: 600 var(--ui-16) var(--sans); }
+@media (max-width: 759px), (max-height: 499px) { .hymn-bar { bottom: var(--tabs-h); padding-bottom: 4px; } }
+.sheet.hymn-sheet { max-height: none; overflow: visible; padding-top: 22px; }
+.sheet.hymn-sheet .close { display: none; }
+@media (min-width: 760px) and (min-height: 500px) { .sheet.hymn-sheet { width: min(420px, 62vw); } }

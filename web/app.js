@@ -1532,6 +1532,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       else if (tab === "jsp") await browseJsp(body);
       else if (tab === "studies") await renderStudies(body);
       else if (tab === "marks") await renderMarks(body);
+      else if (tab === "hymns") await browseHymns(body);
       else await browseCollection(body, tab);
     } catch (e) {
       body.append(el("div", { class: "status error", text: e.message }));
@@ -1546,6 +1547,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     const b = document.body.classList;
     b.toggle("ask-up", !!listPane.querySelector(".ask-page"));
     b.toggle("search-top", !!listPane.querySelector(".search-home"));
+    b.toggle("hymns-up", !!listPane.querySelector(".hymns-home"));
   }
   let saidSel = 0; // the count last said aloud (updateSelectBar)
   function syncPanes() {
@@ -1746,10 +1748,144 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     if (up) body.append(el("div", { class: "crumbs" }, [el("button", { text: upName, onclick: up }), el("span", { text: book.title })]));
     else body.append(el("h2", { text: book.title }));
     for (const n of book.nodes || []) {
-      if (n.kind === "section") body.append(el("div", { class: "toc-row section" }, [el("div", { class: "t", text: n.title })]));
+      if (n.kind === "section") body.append(el("div", { class: "toc-row section", role: "heading", "aria-level": "3" }, [el("div", { class: "t", text: n.title })]));
+      else if (state.browse?.tab === "hymns" && /^\d+$/.test(n.subtitle || "")) body.append(el("button", { class: "toc-row hymn", disabled: !n.doc_id, "data-doc": n.doc_id, "aria-label": `Hymn ${n.subtitle}, ${n.title}`,
+        onclick: () => n.doc_id && openHymn({ n: Number(n.subtitle), id: n.doc_id }) }, [el("div", { class: "t", text: n.title }), el("div", { class: "s", text: n.subtitle })]));
       else body.append(el("button", { class: "toc-row" + (n.depth > 1 ? " sub" : ""), disabled: !n.doc_id, "data-doc": n.doc_id, onclick: () => n.doc_id && openDoc(n.doc_id, null) }, [
         el("div", { class: "t", text: n.title }), el("div", { class: "s", text: n.subtitle || "" })]));
     }
+  }
+
+  // ------------------------------------------------------------- hymns ----
+  // On Sunday a hymn is known by its number, three or four times in a meeting. The Hymns screen is
+  // a number pad (buttons, so no keyboard rises); an open hymn carries a bar with today's hymns
+  // and a Number button that raises the same pad. The number alone picks the book: the two
+  // hymnbooks never share one. The lists and the search box stay for finding a hymn by its words.
+  let hymnData = null;
+  async function hymnList(fresh = false) {
+    if (hymnData && !fresh) return hymnData;
+    let d = { hymns: [], books: [] };
+    try { d = await api("hymns", {}); } catch (_) {}
+    const byN = new Map(), byId = new Map(), prefixes = new Set();
+    for (const h of d.hymns || []) {
+      byN.set(h.n, h); byId.set(Number(h.id), h);
+      const t = String(h.n);
+      for (let i = 1; i <= t.length; i++) prefixes.add(t.slice(0, i));
+    }
+    hymnData = { hymns: d.hymns || [], books: d.books || [], byN, byId, prefixes };
+    return hymnData;
+  }
+  const hymnBookName = (b) => (b && b.uri === "/manual/hymns" ? "Hymns (1985)" : (b && b.title) || "Hymns");
+  const hymnDay = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  // today's hymns: the ones opened by number or from the list today, and the ones lined up ahead
+  // (+ Today). It empties itself the next day.
+  function hymnToday() {
+    const t = store.get("hymnsToday");
+    return t && t.day === hymnDay() && Array.isArray(t.list) ? t : { day: hymnDay(), list: [] };
+  }
+  function hymnTodayPut(n, sung) {
+    const t = hymnToday();
+    const at = t.list.find((x) => x.n === n);
+    if (at) { if (sung) at.sung = true; } else t.list.push({ n, sung: !!sung });
+    if (t.list.length > 12) t.list.splice(0, t.list.length - 12);
+    store.set("hymnsToday", t);
+    hymnTodayDraw();
+  }
+  const hymnOpen = () => !!currentDoc && currentDoc.collection === "hymns" && state.docId === currentDoc.id && !readerPane.hidden;
+  function hymnChips() {
+    const row = el("div", { class: "hymn-chips", role: "group", "aria-label": "Today’s hymns" });
+    const fill = () => {
+      const t = hymnToday(), d = hymnData;
+      const openN = hymnOpen() && d ? d.byId.get(Number(currentDoc.id))?.n : null;
+      row.replaceChildren(...t.list.map((x) => {
+        const h = d ? d.byN.get(x.n) : null;
+        return el("button", { type: "button", class: "hymn-chip" + (x.n === openN ? " on" : x.sung ? " sung" : ""), text: String(x.n), disabled: !h,
+          "aria-label": h ? `Hymn ${x.n}, ${h.title}` : `Hymn ${x.n}`, "aria-current": x.n === openN ? "true" : null, onclick: () => h && openHymn(h) });
+      }));
+      row.hidden = !t.list.length;
+      row.dispatchEvent(new CustomEvent("filled"));
+    };
+    row.fill = fill; fill();
+    return row;
+  }
+  function hymnTodayDraw() { for (const r of document.querySelectorAll(".hymn-chips")) r.fill?.(); }
+  // A hymn chosen while another is open takes its place, as the arrows do, so Back from the fourth
+  // hymn of a meeting is one step to the Hymns screen and not a walk back through the other three.
+  async function openHymn(h) {
+    if (!h || !h.id) return;
+    if (!sheet.hidden && sheet.classList.contains("hymn-sheet")) {
+      const had = overlay === "sheet";
+      closeSheet();
+      if (had) await new Promise((done) => { const t = setTimeout(done, 400); window.addEventListener("popstate", () => { clearTimeout(t); done(); }, { once: true }); });
+    }
+    hymnTodayPut(h.n, true);
+    await openDoc(h.id, null, { replace: hymnOpen() });
+    hymnTodayDraw();
+  }
+  const ICON_DEL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6-7z"/><path d="M12 9.5l5 5M17 9.5l-5 5"/></svg>';
+  function hymnPad() {
+    let typed = "";
+    const d = () => hymnData || { byN: new Map(), prefixes: new Set() };
+    const at = () => (typed ? d().byN.get(Number(typed)) || null : null);
+    const num = el("div", { class: "hp-num", "aria-hidden": "true" });
+    const name = el("button", { type: "button", class: "hp-name", tabindex: "-1", "aria-hidden": "true", onclick: () => go() });
+    const add = el("button", { type: "button", class: "hp-add", text: "+ Today", onclick: () => { const h = at(); if (!h) return; hymnTodayPut(h.n, false); say(`Hymn ${h.n} added to today`); typed = ""; show(false); } });
+    const digit = (k) => el("button", { type: "button", class: "hp-key", text: k, "data-k": k, onclick: () => { if (typed.length >= 4 || !d().prefixes.has(typed + k)) return; typed += k; show(true); } });
+    const del = el("button", { type: "button", class: "hp-key hp-del", "aria-label": "Delete", html: ICON_DEL, onclick: () => { typed = typed.slice(0, -1); show(true); } });
+    const open = el("button", { type: "button", class: "hp-key hp-open", text: "Open", onclick: () => go() });
+    const keys = ["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(digit);
+    const zero = digit("0");
+    function go() { const h = at(); if (h) { typed = ""; show(false); openHymn(h); } }
+    function show(speak) {
+      const h = at();
+      num.textContent = typed;
+      const book = h ? d().books?.find((b) => b.uri === h.book_uri) : null;
+      name.replaceChildren(...(!typed ? [el("span", { class: "hp-ask", text: "Hymn number" })]
+        : h ? [el("span", { class: "hp-title", text: h.title }), el("span", { class: "hp-book", text: h.words ? hymnBookName(book) : `${hymnBookName(book)} · no words in this app` })]
+        : [el("span", { class: "hp-ask", text: `No hymn ${typed}` })]));
+      name.disabled = !h;
+      for (const k of [...keys, zero]) k.disabled = typed.length >= 4 || !d().prefixes.has(typed + k.dataset.k);
+      del.disabled = !typed;
+      open.disabled = !h;
+      open.setAttribute("aria-label", h ? `Open hymn ${h.n}` : "Open");
+      add.disabled = !h || hymnToday().list.some((x) => x.n === h.n);
+      if (speak) say(!typed ? "Hymn number" : h ? `Hymn ${h.n}, ${h.title}${h.words ? "" : ", no words in this app"}` : `No hymn ${typed}`);
+    }
+    const pad = el("div", { class: "hymn-pad", role: "group", "aria-label": "Hymn number" }, [
+      el("div", { class: "hp-show" }, [num, name, add]),
+      el("div", { class: "hp-keys" }, [...keys, del, zero, open]),
+    ]);
+    hymnList().then(() => show(false));
+    show(false);
+    return pad;
+  }
+  function hymnPadSheet() {
+    const bodyEl = $(".sheet-body", sheet);
+    bodyEl.replaceChildren(hymnPad());
+    openSheet("Hymn number");
+    sheet.classList.add("hymn-sheet");
+  }
+  // the bar that rides at the foot of an open hymn and of a hymnbook's list
+  function hymnBar() {
+    return el("div", { class: "hymn-bar" }, [hymnChips(), el("span", { class: "spacer" }),
+      el("button", { type: "button", class: "text-btn hymn-number", text: "Number", "aria-label": "Open a hymn by its number", onclick: hymnPadSheet })]);
+  }
+  async function browseHymns(body) {
+    const b = state.browse || {};
+    const d = await hymnList(true);
+    if (b.bookUri) { await renderBookToc(body, b.bookUri, () => goUp({ tab: "hymns" }), "Hymns"); if (d.hymns.length) body.append(hymnBar()); return; }
+    if (!d.hymns.length) return browseCollection(body, "hymns"); // nothing to dial yet: the plain shelf says so
+    body.classList.add("hymns-home");
+    const chips = hymnChips();
+    const today = el("div", { class: "hymn-today" }, [
+      el("div", { class: "hymn-today-head" }, [el("span", { text: "Today" }), el("button", { type: "button", class: "text-btn small", text: "Clear", onclick: () => { store.set("hymnsToday", { day: hymnDay(), list: [] }); hymnTodayDraw(); say("Today’s hymns cleared"); } })]),
+      chips,
+    ]);
+    const sync = () => { today.hidden = chips.hidden; };
+    chips.addEventListener("filled", sync); sync();
+    body.append(today);
+    for (const bk of d.books) body.append(el("button", { class: "toc-row hymn-book", onclick: () => go({ tab: "hymns", bookUri: bk.uri }) }, [el("div", { class: "t", text: hymnBookName(bk) }), el("div", { class: "s", text: `${bk.first} to ${bk.last}` })]));
+    body.append(el("div", { class: "hymn-dock" }, [hymnPad()]));
   }
 
   // ------------------------------------------------------------ reader ----
@@ -1838,7 +1974,9 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       }
       twinLine = el("div", { class: "twin-wrap" }, [twin]);
     }
-    readerPane.replaceChildren(...[bar, twinLine, body, nav, foot].filter(Boolean));
+    const hymnFoot = doc.collection === "hymns" ? hymnBar() : null;
+    if (hymnFoot) hymnList().then(hymnTodayDraw);
+    readerPane.replaceChildren(...[bar, twinLine, body, nav, foot, hymnFoot].filter(Boolean));
     readerPane.classList.remove("has-study");
     readerPane.scrollTop = 0;
     unseen = readerPane.hidden; // drawn behind the board: it finds its verse when it is first shown
@@ -1877,7 +2015,8 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   // The reader bar says where you are: the chapter or the page by name ("Alma 32"), and a tap on
   // the name leads up to what holds it, the book's chapters or the manual's contents.
   function titleCrumb(doc) {
-    const name = doc.collection === "scriptures" && doc.citation ? chapterOf(doc.citation) : doc.title;
+    const hymnN = doc.collection !== "hymns" ? null : hymnData?.byId.get(Number(doc.id))?.n || (/^\d+$/.test(doc.subtitle || "") ? doc.subtitle : null);
+    const name = doc.collection === "scriptures" && doc.citation ? chapterOf(doc.citation) : hymnN ? `${hymnN} · ${doc.title}` : doc.title;
     const up = doc.collection === "scriptures" ? doc.book_name : doc.book?.title;
     const can = doc.collection === "scriptures" ? !!doc.book_slug : !!doc.book?.uri;
     return el("button", { type: "button", class: "crumb", disabled: !can, title: can ? `${up || "Contents"}: all of it` : crumbFor(doc),
@@ -4445,7 +4584,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     }
     sheetSlid = false;
     sheet.hidden = true; $("#scrim")?.remove();
-    sheet.classList.remove("page", "has-done", "refs", "one", "deep");
+    sheet.classList.remove("page", "has-done", "refs", "one", "deep", "hymn-sheet");
     refs = null; chase = [];
     document.body.classList.remove("sheet-page");
     inertBehind(sheet, false); // before the focus goes back to what opened it
