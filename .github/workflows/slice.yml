@@ -50,11 +50,19 @@ jobs:
             CREATE TABLE docs(uri TEXT PRIMARY KEY, collection TEXT, book_uri TEXT, book_title TEXT, title TEXT, subtitle TEXT, body_html BLOB);
             CREATE TABLE notes(uri TEXT, note_id TEXT, marker TEXT, pid TEXT, html TEXT, text TEXT, refs TEXT);
             CREATE TABLE paras(uri TEXT, seq INT, pid TEXT, kind TEXT, verse INT, text TEXT);
+            CREATE TABLE books(uri TEXT PRIMARY KEY, collection TEXT, title TEXT, content_type TEXT, sort INT, entry_count INT, toc_json TEXT);
+            CREATE TABLE more(uri TEXT PRIMARY KEY, section_path TEXT, sort_key INT, content_type TEXT, chapter TEXT, description TEXT, kicker TEXT);
           """)
           import re
           want = [w for w in (os.environ.get("SLICE") or "scriptures,study-helps").split(",") if re.fullmatch(r"[a-z0-9-]+", w.strip())]
           want = [w.strip() for w in want]
           n = {w: 0 for w in want}; n.update(notes=0, paras=0)
+          for b in src.execute("""SELECT b.uri, c.slug, b.title, b.content_type, b.sort, b.entry_count, b.toc_json FROM books b JOIN collections c ON c.id = b.collection_id
+                                   WHERE c.slug IN (%s)""" % ",".join("?" * len(want)), want):
+              out.execute("INSERT OR REPLACE INTO books VALUES (?,?,?,?,?,?,?)", tuple(b))
+          for m in src.execute("""SELECT d.uri, d.section_path, d.sort_key, d.content_type, d.chapter, d.description, d.kicker FROM documents d JOIN collections c ON c.id = d.collection_id
+                                   WHERE c.slug IN (%s)""" % ",".join("?" * len(want)), want):
+              out.execute("INSERT OR REPLACE INTO more VALUES (?,?,?,?,?,?,?)", tuple(m))
           rows = src.execute("""SELECT d.id, d.uri, c.slug, b.uri AS book_uri, b.title AS book_title, d.title, d.subtitle, d.body_html, d.par_first, d.par_last
                                 FROM documents d JOIN collections c ON c.id = d.collection_id LEFT JOIN books b ON b.id = d.book_id
                                 WHERE c.slug IN (%s)""" % ",".join("?" * len(want)), want).fetchall()
