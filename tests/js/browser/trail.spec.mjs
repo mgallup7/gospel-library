@@ -21,8 +21,8 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
       // on the iPad the Library's field is beside the page: typing in it is a step into Search, the page
       // stays, and Back changes the list only and names the list it brings back. On a phone the box
       // is not on the screen while reading: Search is its tab, a place of its own with no Back.
-      type: { hash: wide ? /^#search\?q=faith\+hope&scope=scriptures&doc=\d+$/ : /^#search\?q=faith\+hope$/, back: wide ? "Alma" : null },
-      enter: { hash: wide ? /^#search\?q=faith\+hope&scope=scriptures&doc=\d+$/ : /^#search\?q=faith\+hope$/, back: wide ? "Alma" : null },
+      type: { hash: wide ? /^#search\?q=faith\+hope&scope=scriptures&in=book:alma&inn=Alma&doc=\d+$/ : /^#search\?q=faith\+hope$/, back: wide ? "Alma" : null },
+      enter: { hash: wide ? /^#search\?q=faith\+hope&scope=scriptures&in=book:alma&inn=Alma&doc=\d+$/ : /^#search\?q=faith\+hope$/, back: wide ? "Alma" : null },
       back1: { hash: /^#scriptures\?b\.book=alma&doc=\d+$/, back: "Alma", reader: true },
       back2: { hash: /^#scriptures\?b\.book=alma$/, back: "Scriptures", reader: false },
       // Ask and the Deck are tabs: no step is made and no Back leads out; the Library's tab brings it back as it was
