@@ -70,19 +70,14 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 // MARK: - One window's view controller
 
 class LibraryViewController: CAPBridgeViewController {
-    /// Full screen reading (the web side's "Full"): the status bar and the home indicator step back
-    /// with the app's own bars, and return with them.
+    /// Full screen reading (the web side's "Full"): the status bar steps back with the app's own
+    /// bars, and returns with them. (The home indicator is the bridge controller's, and stays.)
     var chromeHidden = false {
         didSet {
             guard chromeHidden != oldValue else { return }
             // the bridge controller owns the status bar (its own property is not open to override)
             setStatusBarVisible(!chromeHidden)
-            setNeedsUpdateOfHomeIndicatorAutoHidden()
         }
-    }
-
-    override var prefersHomeIndicatorAutoHidden: Bool {
-        return chromeHidden
     }
 
     /// The place (a location hash) this window was opened or restored at; nil for an ordinary window.
