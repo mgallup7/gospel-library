@@ -1727,7 +1727,7 @@ a.toast-action { display: inline-flex; align-items: center; }
   .bs-stop b { box-shadow: 0 0 0 3px var(--paper); }
   .bs-stop.end b { background: var(--paper); }
 }
-@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .bs-grip { background: #6b7079; } }
+
 /* Split in the reader's bar, and the picker it opens in the pane (beside.js). The button is in
    every reader bar and shows from an iPad up; on a phone none of this applies. */
 .bs-split-wrap, .size-menu .menu-split, .bs-rail { display: none; }
@@ -1936,3 +1936,27 @@ body.presenting .fs-out { display: none; }
   body.ld-dragging main { -webkit-user-select: none; user-select: none; cursor: col-resize; }
 }
 @media (prefers-reduced-motion: reduce) { .ld-grip { transition: none; } }
+
+/* ---- Split, the look once two pages are open (the Nov 29 panel): two bars of one material, one
+   quiet cue for the live page, pages that line up, a slim grip that answers the finger ---- */
+.doc header > .page-break { float: right; margin: .95em 0 0 .6em; } /* the page number beside the title, not a line above it: two pages' titles sit level */
+@media (min-width: 760px) and (min-height: 500px) {
+  body.beside-open:not(.list-only) #reader > .reader-bar::before { content: none; }
+  .bs-bar { background: var(--paper); }
+  .bs-bar .bs-swap { color: var(--ink-2); font-weight: 500; }
+  .bs-bar .bs-back { color: var(--ink-2); }
+  .bs-bar, body.beside-open #reader > .reader-bar { -webkit-user-select: none; user-select: none; }
+  body.beside-open #reader .doc, #beside .doc { padding-left: 24px; padding-right: 24px; }
+  .bs-bar { padding-left: 16px; } /* its title over the text's own edge */
+  .bs-grip { left: -2px; width: 5px; height: 36px; margin-top: -18px; border-radius: 3px; background: color-mix(in srgb, var(--ink-3) 62%, var(--paper)); box-shadow: none; transition: width .12s, height .12s, margin .12s, left .12s, top .12s; }
+  .bs-div.live .bs-grip { left: -3px; width: 7px; height: 56px; margin-top: -28px; }
+  .bs-rail[aria-pressed="true"] .tab-ic { background: color-mix(in srgb, var(--accent) 13%, transparent); color: var(--accent); }
+  body.beside-open:not(.list-only) .tabs .tab[aria-current="page"] .tab-ic, body.beside-open:not(.list-only) .tabs .tab.on .tab-ic { background: none; color: var(--ink-2); }
+  body.beside-open:not(.list-only) .tabs .tab[aria-current="page"], body.beside-open:not(.list-only) .tabs .tab.on { color: var(--ink-2); font-weight: 500; }
+  .bs-bar button:hover:not(:disabled), .bs-rail:hover .tab-ic { background: var(--chrome-2); }
+}
+@media (min-width: 760px) and (min-height: 500px) and (orientation: portrait) {
+  .bs-grip { left: 50%; top: 4px; width: 36px; height: 5px; margin: 0 0 0 -18px; }
+  .bs-div.live .bs-grip { left: 50%; top: 3px; width: 56px; height: 7px; margin: 0 0 0 -28px; }
+}
+@media (prefers-reduced-motion: reduce) { .bs-grip { transition: none; } }
