@@ -272,10 +272,61 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     await page.tap("#beside .bs-swap");
     check((await waitTitle(page, "#reader", /Hebrews 11/)) && (await waitTitle(page, "#beside", /Alma 32/)), `Swap: the reader has ${await h1(page, "#reader")}, the pane ${await h1(page, "#beside")}`);
     check((await page.evaluate(() => GL.reading.doc.id)) === ids.heb && (await layout(page)).saved.id === ids.alma, "Swap: the app and the saved pair do not agree with the screen");
-    // Back acts on the reader, as ever; the pane stays
-    await page.goBack();
-    check(await waitTitle(page, "#reader", /Alma 32/), "Back after Swap did not return the reader to Alma 32");
-    check((await layout(page)).open, "Back closed the pane");
+    {
+    // Swap changes the two places and nothing else: twice over, each page is back where it was to
+    // the pixel, and Back has gained no step (it never leaves one chapter on both sides)
+    const places = () => page.evaluate(() => {
+      const top = (sc, sel, under) => { const edge = sc.getBoundingClientRect().top + under; for (const u of sc.querySelectorAll(sel)) { const r = u.getBoundingClientRect(); if (r.bottom > edge + 1) return `${u.id}${Math.round(r.top - edge) >= 0 ? "+" : ""}${Math.round(r.top - edge)}`; } return null; };
+      const rd = document.querySelector("#reader");
+      return { reader: top(rd, ".doc p.verse", rd.querySelector(".reader-bar").offsetHeight), pane: top(document.querySelector("#beside .bs-scroll"), ".doc p.verse", 0), n: history.state?.n ?? -1, rid: GL.reading.doc.id };
+    });
+    await page.evaluate(() => { document.querySelector("#reader").scrollTop = 700; document.querySelector("#beside .bs-scroll").scrollTop = 420; });
+    await page.waitForTimeout(500);
+    const sw_t0 = await places();
+    await page.tap("#beside .bs-swap"); await waitTitle(page, "#reader", /Alma 32/); await page.waitForTimeout(500);
+    const sw_t1 = await places();
+    check(sw_t1.reader === sw_t0.pane && sw_t1.pane === sw_t0.reader, `Swap did not carry each page's place across (${JSON.stringify(sw_t0)} to ${JSON.stringify(sw_t1)})`);
+    await page.tap("#beside .bs-swap"); await waitTitle(page, "#reader", /Hebrews 11/); await page.waitForTimeout(500);
+    const sw_t2 = await places();
+    check(sw_t2.reader === sw_t0.reader && sw_t2.pane === sw_t0.pane, `two Swaps did not put both pages back where they were (${JSON.stringify(sw_t0)} to ${JSON.stringify(sw_t2)})`);
+    check(sw_t2.n === sw_t0.n, `Swap added to Back (${sw_t0.n} to ${sw_t2.n})`);
+    await page.tap("#beside .bs-swap"); await waitTitle(page, "#reader", /Alma 32/); await page.waitForTimeout(400);
+    check((await layout(page)).open, "Swap closed the pane");
+
+    // the X forgets nothing: the toast offers the pair back, at its place
+    await page.evaluate(() => { document.querySelector("#beside .bs-scroll").scrollTop = 300; }); await page.waitForTimeout(450);
+    const sw_before = (await places()).pane;
+    await page.tap("#beside .bs-close"); await page.waitForTimeout(400);
+    check(!(await layout(page)).open, "the X did not close the second page");
+    const sw_undo = await page.$(".toast button");
+    check(!!sw_undo && /Open beside again/.test(await sw_undo.textContent()), "closing with the X offers nothing back");
+    if (sw_undo) { await sw_undo.tap(); await waitTitle(page, "#beside", /Hebrews 11/); await page.waitForTimeout(500); check((await places()).pane === sw_before, `Open beside again did not come back to its place (${sw_before} and ${(await places()).pane})`); }
+
+    // a reference in the second page's footnote opens on that side: the main page is not replaced
+    await page.evaluate((id) => Beside.open(id, "p1"), ids.heb); await waitTitle(page, "#beside", /Hebrews 11/); await page.waitForTimeout(400);
+    const sw_mainBefore = await page.evaluate(() => GL.reading.doc.id);
+    const sw_noted = await page.evaluate(() => { for (const a of document.querySelectorAll("#beside .doc a.study-note-ref")) { a.scrollIntoView({ block: "center" }); const r = a.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; } return null; });
+    if (sw_noted) {
+      await page.touchscreen.tap(sw_noted[0], sw_noted[1]);
+      await page.waitForSelector("#sheet:not([hidden]) .sheet-body a[href]", { timeout: 5000 }).catch(() => {});
+      const sw_link = await page.evaluate(() => { for (const a of document.querySelectorAll("#sheet .sheet-body a[href]")) { if (/\/study\/scriptures\/(ot|nt|bofm|dc-testament|pgp)\//.test(a.getAttribute("href"))) { const r = a.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2, a.textContent]; } } return null; });
+      if (sw_link) {
+        await page.touchscreen.tap(sw_link[0], sw_link[1]); await page.waitForTimeout(1500);
+        const sw_after = await page.evaluate(() => ({ main: GL.reading.doc.id, pane: document.querySelector("#beside .bs-title")?.textContent, sheet: !document.querySelector("#sheet").hidden }));
+        check(sw_after.main === sw_mainBefore && !/Hebrews 11/.test(sw_after.pane || "") && !sw_after.sheet, `a reference in the second page's footnote (${sw_link[2]}) should open on that side (${JSON.stringify(sw_after)})`);
+      } else console.log("beside: the first footnote on the second page has no scripture reference; that case was not tried");
+      if (await page.evaluate(() => !document.querySelector("#sheet").hidden)) { await page.goBack(); await page.waitForTimeout(400); }
+    }
+
+    // the main page's title asks for the list: it comes up over that side, the second page stays,
+    // and "Back to" steps it away with nothing chosen
+    await page.tap("#reader .reader-bar .crumb"); await page.waitForTimeout(900);
+    let sw_lo = await page.evaluate(() => { const l = document.querySelector("#list").getBoundingClientRect(), b = document.querySelector("#beside").getBoundingClientRect(), pill = document.querySelector(".bs-list-back"); return { over: document.body.classList.contains("bs-list-over"), listW: Math.round(l.width), listRight: Math.round(l.right), paneLeft: Math.round(b.left), paneShown: b.width > 200, pill: pill && !pill.hidden ? pill.textContent : null, bar: !!document.querySelector("header.bar").offsetHeight }; });
+    check(sw_lo.over && sw_lo.paneShown && sw_lo.listW > 200 && sw_lo.listRight <= sw_lo.paneLeft + 2 && /^Back to /.test(sw_lo.pill || "") && sw_lo.bar, `the list asked for from the main page's title should come up over that side, the second page kept (${JSON.stringify(sw_lo)})`);
+    await page.tap(".bs-list-back"); await page.waitForTimeout(900);
+    sw_lo = await page.evaluate(() => ({ over: document.body.classList.contains("bs-list-over"), open: !!document.querySelector("#beside")?.offsetWidth, reader: !!document.querySelector("#reader .doc")?.offsetWidth }));
+    check(!sw_lo.over && sw_lo.open && sw_lo.reader, `Back to the page should leave the pair as it was (${JSON.stringify(sw_lo)})`);
+    }
 
     // Present fills the window and returns to the pair; Settings opens over it
     await readerTool(page, "Present", '#reader .reader-bar [aria-label="Present"]');

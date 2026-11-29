@@ -1640,8 +1640,12 @@ a.toast-action { display: inline-flex; align-items: center; }
   body.beside-open main { display: flex; position: relative; }
   body.beside-open main > #list, body.beside-open main > #reader, body.beside-open main > #panel { flex: var(--bs-a, 1) 1 0; order: 1; min-height: 0; }
   /* with a page open the list is behind the pair (closing the pane brings it back); with none, the list is the first of the two */
-  body.beside-open:not(.list-only) main > #list { display: none; }
-  body.beside-open:not(.list-only) .bar, body.beside-open:not(.list-only) #filters { display: none; }
+  body.beside-open:not(.list-only):not(.bs-list-over) main > #list { display: none; }
+  body.beside-open:not(.list-only):not(.bs-list-over) .bar, body.beside-open:not(.list-only):not(.bs-list-over) #filters { display: none; }
+  /* the list asked for while two pages are open: over the main page's side, the second page kept (beside.js listOver) */
+  body.beside-open.bs-list-over main > #list { display: block; position: absolute; z-index: 7; left: 0; top: 0; bottom: 0; width: calc(100% * var(--bs-a, 500) / 1000); flex: none; background: var(--paper); border-right: 1px solid var(--rule); overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 84px; }
+  .bs-list-back { position: absolute; z-index: 9; left: calc(50% * var(--bs-a, 500) / 1000); bottom: calc(16px + var(--safe-bottom)); transform: translateX(-50%); max-width: calc(100% * var(--bs-a, 500) / 1000 - 32px); height: 44px; padding: 0 18px; border-radius: 22px; background: var(--ink); color: var(--paper); font: 600 var(--ui-15) var(--sans); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 4px 16px rgba(0, 0, 0, .22); }
+  .bs-list-back[hidden] { display: none; }
   body.beside-open:not(.list-only) .reader-bar { padding-top: calc(6px + var(--safe-top)); }
   /* the reader is the side that takes marks: one line of the accent over its bar says which */
   body.beside-open:not(.list-only) #reader > .reader-bar::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--accent); }
@@ -1960,3 +1964,8 @@ body.presenting .fs-out { display: none; }
   .bs-div.live .bs-grip { left: 50%; top: 3px; width: 56px; height: 7px; margin: 0 0 0 -28px; }
 }
 @media (prefers-reduced-motion: reduce) { .bs-grip { transition: none; } }
+
+@media (min-width: 760px) and (min-height: 500px) and (orientation: portrait) {
+  body.beside-open.bs-list-over main > #list { width: auto; right: 0; bottom: auto; height: calc(100% * var(--bs-a, 500) / 1000); border-right: 0; border-bottom: 1px solid var(--rule); }
+  .bs-list-back { left: 50%; bottom: auto; top: calc(100% * var(--bs-a, 500) / 1000 - 60px); max-width: calc(100% - 32px); }
+}

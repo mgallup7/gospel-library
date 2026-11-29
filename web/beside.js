@@ -391,7 +391,26 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     const n = (cur.doc.footnotes || []).find((x) => x.note_id === noteId) || null;
     const bodyEl = document.querySelector("#sheet .sheet-body");
     if (!n || !bodyEl) return;
-    bodyEl.replaceChildren(...[n.marker ? el("div", { class: "nm", text: `Note ${n.marker}` }) : null, el("div", {}, [GL.sanitize(n.html || GL.esc(n.text))])].filter(Boolean));
+    const note = el("div", {}, [GL.sanitize(n.html || GL.esc(n.text))]);
+    // a reference in this side's footnote opens on this side: the page beside it is not replaced
+    note.addEventListener("click", async (e) => {
+      const a = e.target.closest?.("a[href]");
+      if (!a) return;
+      const href = (a.getAttribute("href") || "").trim();
+      const u = href && !href.startsWith("#") ? linkUrl(href) : null;
+      if (!u || !/^https?:$/.test(u.protocol)) return;
+      e.preventDefault(); e.stopPropagation();
+      let res = null;
+      try { res = await api("resolve", { href: u.href }); } catch (_) { res = null; }
+      if (res && res.found && res.doc_id && res.kind !== "book" && res.kind !== "shelf") {
+        GL.closeSheet();
+        if (cur && res.doc_id === cur.doc.id) { place(res.pid, null); return; }
+        show(res.doc_id, { pid: res.pid || null, how: "push" });
+        return;
+      }
+      GL.followLink(u.href);
+    }, true);
+    bodyEl.replaceChildren(...[n.marker ? el("div", { class: "nm", text: `Note ${n.marker}` }) : null, note].filter(Boolean));
     GL.openSheet("Footnote");
   }
   // ---- the chapters of this book, under the title --------------------------------
@@ -464,7 +483,8 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     clearTimeout(saveTimer);
     shutMenu();
     if (pane) { pane.remove(); divider.remove(); track.remove(); track.hidden = true; }
-    document.body.classList.remove("beside-open", "bs-dragging", "bs-sel-up");
+    document.body.classList.remove("beside-open", "bs-dragging", "bs-sel-up", "bs-list-over");
+    over = null; backPill.hidden = true;
     main.style.removeProperty("--bs-a"); main.style.removeProperty("--bs-b");
     cur = null; trail = []; stepping = false; seq++;
     picking = false; pickSeq++; if (pick) pick.remove();
@@ -473,13 +493,17 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
   }
   // Closing is one tap and forgets the pair. When the pane went without being asked to (a tab
   // of the rail, the divider run to the edge), the toast offers it back.
-  function close({ offer = false } = {}) {
+  function close({ offer = true } = {}) {
     if (!up()) return;
     save();
-    const was = saved();
+    const was = cur ? saved() : null, wasTrail = trail.slice();
     unmount();
     GL.store.set("beside", null);
-    if (offer && was) GL.toast(`${was.title} closed.`, { action: "Open beside again", onAction: () => { ratio = STOPS.some(([s]) => s === was.ratio) ? was.ratio : 0.5; show(was.id, { pid: was.pid, off: was.off }); } });
+    if (offer && was) GL.toast(`${was.title} closed.`, { action: "Open beside again", onAction: async () => {
+      ratio = STOPS.some(([s]) => s === was.ratio) ? was.ratio : 0.5;
+      await show(was.id, { pid: was.pid, off: was.off });
+      if (cur && cur.doc.id === was.id) { trail = wasTrail; drawBar(); }
+    } });
   }
   // The reader's bar, its selection bar and a study's frame are fitted to their pane on a resize;
   // the pane coming, going or changing width is one, so the app is told the way a rotation tells it.
@@ -499,18 +523,45 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
   // (a tab of the rail, the title of the reader's page, Think, a book's contents) changes the
   // address in something other than the page; the pane then gives way, so the list is never
   // asked for and not shown. While no page is open at all the list is showing, and may change.
+  //
+  // (Nov 29) It no longer closes the pair. The list comes up over the main page's side, with the
+  // search box above it, and the second page stays where it is: a page chosen from the list opens
+  // on that side and the list steps back; "Back to <page>" steps it back with nothing chosen. Only
+  // the deck, which needs the whole width, still asks the second page to give way.
+  const docNow = () => { const m = /[?&]doc=(\d+)/.exec(location.hash); return m ? m[1] : null; };
+  let over = null; // { key, doc }: the list is up over the main page; what the address was before
+  const backPill = el("button", { type: "button", class: "bs-list-back", hidden: true, onclick: () => { if (over) history.back(); } });
+  function listOver(on, was) {
+    if (on === !!over) return;
+    over = on ? was : null;
+    document.body.classList.toggle("bs-list-over", on);
+    if (on) {
+      const r = GL.reading;
+      backPill.textContent = `Back to ${r && r.open && r.doc ? nameOf(r.doc) : "the page"}`;
+      if (!backPill.isConnected) main.append(backPill);
+    }
+    backPill.hidden = !on;
+    refit();
+  }
   function watchList() {
-    if (!up()) return;
-    const k = keyNow();
+    if (!up()) { if (over) listOver(false); return; }
+    const k = keyNow(), d = docNow();
+    const alone = !wide() || document.body.classList.contains("list-only");
+    if (over) {
+      // a page was chosen, or he went back to where he was, or the main page is gone: the list steps back
+      if (alone || d !== over.doc || k === over.key) { listOver(false); listKey = k; }
+      return;
+    }
     if (k === listKey) return;
+    const was = { key: listKey, doc: d };
     listKey = k;
-    if (wide() && !document.body.classList.contains("list-only")) close({ offer: true });
+    if (alone) return;
+    if (document.body.dataset.tab === "deck") { close({ offer: true }); return; }
+    listOver(true, was);
   }
   document.addEventListener("click", () => { if (up()) { setTimeout(watchList, 0); setTimeout(watchList, 250); } }, true);
   window.addEventListener("popstate", () => { if (up()) setTimeout(watchList, 0); });
-  document.querySelector("#tabs")?.addEventListener("click", (e) => {
-    if (up() && wide() && e.target.closest(".tab[data-tab]")) setTimeout(() => { if (up() && !document.body.classList.contains("list-only")) close({ offer: true }); }, 0);
-  });
+  window.addEventListener("hashchange", () => { if (up()) setTimeout(watchList, 0); });
 
   // ---- Swap ------------------------------------------------------------------
   // The page here goes to the reader by the app's own open (so it is in the trail, and Back
@@ -521,10 +572,18 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     const reader = document.querySelector("#reader");
     const theirs = r && r.open && reader && !reader.hidden ? { id: r.doc.id, ...(topUnit(reader, reader.querySelector(".doc"), reader.querySelector(".reader-bar")?.offsetHeight || 0) || { pid: null }) } : null;
     const mine = { id: cur.doc.id, ...(topUnit(scroller, cur.body, 0) || { pid: null }) };
-    if (!theirs) { close(); await GL.openDoc(mine.id, mine.pid); return; }
+    if (!theirs) { close({ offer: false }); await GL.openDoc(mine.id, mine.pid); return; }
     seq++; // a page still on its way into this pane is dropped
-    await GL.openDoc(mine.id, mine.pid);
-    await show(theirs.id, { pid: theirs.pid, off: theirs.pid ? Math.max(0, theirs.off || 0) : null });
+    // The two pages change places and nothing else changes: each keeps its place to the pixel,
+    // and the reader's page is replaced in the history, not added to it, so Back still goes
+    // where it went before the swap (and never leaves one chapter on both sides).
+    await GL.openDoc(mine.id, null, { replace: true });
+    await show(theirs.id, { pid: theirs.pid, off: theirs.pid ? theirs.off || 0 : null });
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const body = reader.querySelector(".doc");
+    const t = mine.pid && body ? body.querySelector(`#${CSS.escape(mine.pid)}`) : null;
+    if (t) reader.scrollTop += t.getBoundingClientRect().top - reader.getBoundingClientRect().top - (reader.querySelector(".reader-bar")?.offsetHeight || 0) - (mine.off || 0);
+    GL.say?.(`Swapped: ${nameOf(cur ? cur.doc : {})} is now beside`);
     try { bar.querySelector(".bs-swap")?.focus({ preventScroll: true }); } catch (_) {}
   }
 
