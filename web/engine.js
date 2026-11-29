@@ -729,22 +729,22 @@ function speakersBySurname() {
 }
 
 async function search(params) {
-  const { q, scope = null, typeahead = false, light = false, asTyped = false, limit = 40, offset = 0, speaker = null, from = null, to = null, book = null, edition = null, exclude_edition = null, group = "passages" } = params;
+  const { q, scope = null, typeahead = false, light = false, asTyped = false, limit = 40, offset = 0, speaker = null, from = null, to = null, book = null, edition = null, exclude_edition = null, group = "passages", within = null } = params;
   const t0 = performance.now();
   // Hebrew or Greek letters, or a Strong's number, search the original texts.
   const bibleScope = !scope || ["all", "scriptures", "ot", "nt", "bible"].includes(scope);
   if (group === "passages" && bibleScope && originalKind(q) && haveOriginals()) {
-    const r = originalSearch({ q, limit, offset, scope });
+    const r = originalSearch({ q, limit, offset, scope, within });
     r.ms = Math.round((performance.now() - t0) * 10) / 10;
     return r;
   }
-  const filters = { scope, speaker, from, to, book, edition, exclude_edition };
+  const filters = { scope, speaker, from, to, book, edition, exclude_edition, within };
   if (group === "documents") return searchDocuments(q, { ...filters, typeahead, limit, offset, t0 });
   // Pressing return on a question or a few words: the words and the meaning
   // together, the exact phrase first, hits folded by chapter or talk. The
   // list is kept so "show more" needs no second embedding.
   // (a "light" search, the kind Claude's widening pass runs, goes by words alone and is not kept)
-  const key = JSON.stringify([q, scope, speaker, from, to, book, edition, exclude_edition, asTyped, semReady()]);
+  const key = JSON.stringify([q, scope, speaker, from, to, book, edition, exclude_edition, within, asTyped, semReady()]);
   if (!typeahead && !light && lastRanked && lastRanked.key === key) return page(lastRanked.out, offset, limit, t0);
   // Kept only if the library is the one the search began on: a search that waited on the model
   // while an update was applied may have read rows the update then rolled back.
@@ -794,7 +794,17 @@ function expandPrefix(match) {
   return before + glue + `(${alts.join(" OR ")})`;
 }
 
-function baseQuery(q, { scope, speaker, from, to, book, edition, exclude_edition, typeahead }) {
+// The place in the shelves a search is kept to (the reader is inside a book of scripture, a year of
+// conference, a manual, or one series of the Papers): it narrows every part of the search.
+function keepWithin(cq, within) {
+  if (!within) return cq;
+  if (within.book && S.book(within.book)) { cq.bookSlug = within.book; cq.within = true; }
+  else if (within.bookUri) { cq.bookUri = String(within.bookUri); cq.within = true; }
+  else if (Number(within.year)) { cq.yearFrom = cq.yearTo = Number(within.year); cq.within = true; }
+  else if (within.series && /^[\w-]+$/.test(within.series)) { cq.collections = [`jsp-${within.series}`]; cq.within = true; }
+  return cq;
+}
+function baseQuery(q, { scope, speaker, from, to, book, edition, exclude_edition, typeahead, within }) {
   // the compiled query also carries any explicit syntax (quotes, -word, speaker:, year:, in:)
   const cq = compileQuery(q, { typeahead, scope: VOLUMES[scope] ? "scriptures" : scope });
   if (VOLUMES[scope]) cq.volume = VOLUMES[scope];
@@ -804,7 +814,7 @@ function baseQuery(q, { scope, speaker, from, to, book, edition, exclude_edition
   if (book) { const ref = S.parseReference(book); if (ref) cq.bookSlug = ref.book.slug; }
   if (edition) cq.edition = edition;
   if (exclude_edition) cq.excludeEdition = exclude_edition;
-  return cq;
+  return keepWithin(cq, within);
 }
 
 async function rankedSearch(q, opts) {
@@ -827,7 +837,7 @@ async function rankedSearch(q, opts) {
   const cq = { ...cqUser, collections: [...cqUser.collections] };
   const guessed = [];
   if (n) {
-    if (!opts.noGuess) {
+    if (!opts.noGuess && !cqUser.within) { // inside a book he chose, the words are not read as another place
       if (n.scope) { cq.collections = scopeCollections(n.scope); guessed.push("scope"); }
       if (!cq.speaker && n.speaker) { cq.speaker = n.speaker; guessed.push("speaker"); }
       if (!cq.yearFrom && n.yearFrom) { cq.yearFrom = n.yearFrom; cq.yearTo = n.yearTo; guessed.push("years"); }
@@ -976,7 +986,7 @@ async function rankedSearch(q, opts) {
     if (any.length >= 2 && gather(any.map((w) => ftsPhrase(w)).join(" OR "), 40)) some = true;
   }
   // the filters the words were counted under, so the concordance can count them the same way
-  out.filters = { collections: cq.collections || [], speaker: cq.speaker || null, yearFrom: cq.yearFrom || null, yearTo: cq.yearTo || null, bookSlug: cq.bookSlug || null, volume: cq.volume || null, edition: cq.edition || null, excludeEdition: cq.excludeEdition || null };
+  out.filters = { collections: cq.collections || [], speaker: cq.speaker || null, yearFrom: cq.yearFrom || null, yearTo: cq.yearTo || null, bookSlug: cq.bookSlug || null, volume: cq.volume || null, bookUri: cq.bookUri || null, within: !!cq.within, edition: cq.edition || null, excludeEdition: cq.excludeEdition || null };
   // 3. The meaning, when the model is here and this is a real search, not a keystroke or a request for exact words.
   let semantic = false;
   if (!typeahead && !light && !explicit && !placed && semReady() && semanticIndex()) {
@@ -987,7 +997,7 @@ async function rankedSearch(q, opts) {
       // For a line or a question (not a word or two, where the words themselves should lead), the
       // verses nearest in meaning are ranked among themselves as well: beside half a million
       // paragraphs of talks and manuals, the verse a paraphrase points at would rarely make the cut.
-      if (cands && quoteLike && !cq.collections.length && !cq.speaker && !cq.yearFrom && !cq.bookSlug && !cq.volume && !cq.edition) {
+      if (cands && quoteLike && !cq.collections.length && !cq.speaker && !cq.yearFrom && !cq.bookSlug && !cq.volume && !cq.within && !cq.edition) {
         const verses = await semanticCandidates(fixed.text, { ...cq, collections: ["scriptures"] }, 40);
         if (!db) throw new Error("the library was replaced during the search");
         if (verses) verses.forEach((r, i) => take(r, "sems", i));
@@ -996,7 +1006,7 @@ async function rankedSearch(q, opts) {
       // from a modern paraphrase of it, but the prophets who teach the same thing in today's words
       // quote it: "serving others is serving God" lands on paragraphs that cite Mosiah 2:17. Each
       // citation is a vote, the nearer paragraphs counting more.
-      if (cands && quoteLike && !exactTotal && !cq.speaker && !cq.yearFrom && !cq.bookSlug && !cq.volume && !cq.edition && (!cq.collections.length || cq.collections.includes("scriptures"))) {
+      if (cands && quoteLike && !exactTotal && !cq.speaker && !cq.yearFrom && !cq.bookSlug && !cq.volume && !cq.within && !cq.edition && (!cq.collections.length || cq.collections.includes("scriptures"))) {
         const votes = new Map();
         cands.slice(0, 80).forEach((r, i) => {
           if (r.collection === "scriptures" || !r.text) return;
@@ -1150,7 +1160,7 @@ async function rankedSearch(q, opts) {
   }
   // A subject of a word or two: its entries in the Topical Guide, the Guide to the Scriptures and the
   // Bible Dictionary lead, since they are where the Church has already gathered its passages.
-  if (!typeahead && !explicit && !placed && typed.length >= 1 && typed.length <= 3 && (!cq.collections.length || cq.collections.includes("study-helps"))) out.topics = topicEntries(typed);
+  if (!typeahead && !explicit && !placed && typed.length >= 1 && typed.length <= 3 && !cq.within && (!cq.collections.length || cq.collections.includes("study-helps"))) out.topics = topicEntries(typed);
   // titles are offered unless the line itself was found: then the passage leads and nothing stands above it
   const lineFound = quoteLike && heads.length && (heads[0].why === "exact" || heads[0].why === "close");
   if (terms.length && !lineFound) out.titles = titleMatches(terms, cq).filter((d) => !(out.topics || []).some((t) => t.doc_id === d.doc_id));
@@ -1363,6 +1373,7 @@ function whereParts(cq) {
   if (cq.yearTo) { where.push("d.year <= ?"); params.push(cq.yearTo); }
   if (cq.bookSlug) { where.push("d.book_slug = ?"); params.push(cq.bookSlug); }
   if (cq.volume) { where.push("d.volume = ?"); params.push(cq.volume); }
+  if (cq.bookUri) { where.push("b.uri = ?"); params.push(cq.bookUri); }
   // An edition or volume by words in its title ("Service Missionaries", "Supplement", "Old Testament 2026").
   if (cq.edition) { where.push("b.title LIKE ?"); params.push(`%${cq.edition}%`); }
   if (cq.excludeEdition) { where.push("(b.title IS NULL OR b.title NOT LIKE ?)"); params.push(`%${cq.excludeEdition}%`); }
@@ -1524,7 +1535,7 @@ async function document(id, uri) {
 const VOLUMES = { ot: "Old Testament", nt: "New Testament", bofm: "Book of Mormon", dc: "Doctrine and Covenants", pgp: "Pearl of Great Price" };
 // Every passage in a scope with a word family or an exact phrase, in reading
 // order: the tool for "all the references to…" in any part of the library.
-function allMatches({ words, phrase, mode = "any", scope = "all", limit = 400, edition = null, exclude_edition = null }) {
+function allMatches({ words, phrase, mode = "any", scope = "all", limit = 400, edition = null, exclude_edition = null, within = null }) {
   let match;
   if (phrase && String(phrase).trim()) match = `"${String(phrase).trim().replace(/"/g, " ")}"`;
   else {
@@ -1540,6 +1551,7 @@ function allMatches({ words, phrase, mode = "any", scope = "all", limit = 400, e
   else { const colls = scopeCollections(scope); if (colls.length) { where.push(`c.slug IN (${colls.map(() => "?").join(",")})`); params.push(...colls); } }
   if (edition) { where.push("b.title LIKE ?"); params.push(`%${edition}%`); }
   if (exclude_edition) { where.push("(b.title IS NULL OR b.title NOT LIKE ?)"); params.push(`%${exclude_edition}%`); }
+  { const w = whereParts(keepWithin({ collections: [] }, within)); where.push(...w.where); params.push(...w.params); }
   const base = ` FROM paragraphs p JOIN documents d ON d.id = p.document_id JOIN collections c ON c.id = d.collection_id LEFT JOIN books b ON b.id = d.book_id WHERE ${where.join(" AND ")}`;
   let total = 0, rs = [], byDoc = [];
   try {
@@ -1572,10 +1584,10 @@ let concCache = new Map(), concDocsCache = new Map();
 function concordance({ match, filters = {}, limit = 600, book = null, exact = false, via = null }) {
   if (!match) return { total: 0, passages: [], by_document: [], by_book: [], query: "" };
   const cq = { collections: filters.collections || [], speaker: filters.speaker || null, yearFrom: filters.yearFrom || null, yearTo: filters.yearTo || null,
-    bookSlug: filters.bookSlug || null, volume: filters.volume || null, edition: filters.edition || null, excludeEdition: filters.excludeEdition || null };
+    bookSlug: filters.bookSlug || null, volume: filters.volume || null, bookUri: filters.bookUri || null, edition: filters.edition || null, excludeEdition: filters.excludeEdition || null };
   const words = exactWords(match);
   const exactOn = !!exact && !!exactTest(match);
-  const key = JSON.stringify([match, exactOn, cq.collections, cq.speaker, cq.yearFrom, cq.yearTo, cq.bookSlug, cq.volume, cq.edition, cq.excludeEdition]);
+  const key = JSON.stringify([match, exactOn, cq.collections, cq.speaker, cq.yearFrom, cq.yearTo, cq.bookSlug, cq.volume, cq.bookUri, cq.edition, cq.excludeEdition]);
   let kept = via ? null : concCache.get(key);
   if (kept) { concCache.delete(key); concCache.set(key, kept); } // the newest last
   else {
@@ -1675,7 +1687,7 @@ function concGroupsFast(match, cq, exactOn) {
 }
 // The documents a set of filters lets through, in the concordance's order, each with its book
 function concDocs(cq) {
-  const key = JSON.stringify([cq.collections, cq.speaker, cq.yearFrom, cq.yearTo, cq.bookSlug, cq.volume, cq.edition, cq.excludeEdition]);
+  const key = JSON.stringify([cq.collections, cq.speaker, cq.yearFrom, cq.yearTo, cq.bookSlug, cq.volume, cq.bookUri, cq.edition, cq.excludeEdition]);
   let docs = concDocsCache.get(key);
   if (docs) return docs;
   const { where, params } = whereParts(cq);
@@ -2272,7 +2284,7 @@ function morphCodes(code) {
 
 // Search the original texts: Hebrew or Greek letters (with or without points
 // and accents), a Strong's number, or a transliteration ("translit: chesed").
-function originalSearch({ q, limit = 40, offset = 0, scope = null, kind = null }) {
+function originalSearch({ q, limit = 40, offset = 0, scope = null, kind = null, within = null }) {
   const out = { query: q, hits: [], total: 0, documents: [], jump: null, titles: [], original: null };
   if (!haveOriginals()) return out;
   const t = String(q || "").trim();
@@ -2304,14 +2316,15 @@ function originalSearch({ q, limit = 40, offset = 0, scope = null, kind = null }
       v.words = v.words.filter((w) => kind === "translit" ? wanted.has(asciiTranslit(w.translit)) : plainText(w.word, v.lang).split(/\s+/).some((x) => wanted.has(x)));
     }
     if (!info.lang && occ.verses.length) info.lang = occ.verses[0].lang;
-    return finishOriginal(out, occ, info, limit, offset, scope);
+    return finishOriginal(out, occ, info, limit, offset, scope, within);
   }
   const occ = occurrences(cond, cp, 100000);
-  return finishOriginal(out, occ, info, limit, offset, scope);
+  return finishOriginal(out, occ, info, limit, offset, scope, within);
 }
-function finishOriginal(out, occ, info, limit, offset, scope) {
+function finishOriginal(out, occ, info, limit, offset, scope, within) {
   let verses = occ.verses;
   if (scope && VOLUMES[scope]) verses = verses.filter((v) => v.volume === VOLUMES[scope]);
+  if (within && within.book) verses = verses.filter((v) => (v.book_slug || v.book) === within.book);
   out.total = verses.length;
   out.original = { ...info, total: verses.length, language: langName(info.lang || (verses[0] && verses[0].lang) || "he") };
   // The word behind the hits (the commonest Strong's number among them), so

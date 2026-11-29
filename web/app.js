@@ -207,7 +207,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
 
   // ------------------------------------------------------------- state ----
   const state = {
-    q: "", scope: "all", speaker: "", from: "", to: "", book: "", group: "passages",
+    q: "", scope: "all", within: null, speaker: "", from: "", to: "", book: "", group: "passages",
     docId: null, pid: null, studyId: null, terms: [], offset: 0, lastSearch: null, browse: null, ready: false, asTyped: false, view: null,
     cbook: "", exact: false, // the concordance's book chip and its Exact words switch
   };
@@ -251,6 +251,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       base = "search";
       p.set("q", state.q);
       if (state.scope !== "all") p.set("scope", state.scope);
+      if (state.within) { p.set("in", `${state.within.k}:${state.within.v}`); if (state.within.name) p.set("inn", state.within.name); }
       for (const k of ["speaker", "from", "to", "book"]) if (state[k]) p.set(k, state[k]);
       if (state.group !== "passages") p.set("group", state.group);
       if (state.view) p.set("view", state.view);
@@ -260,6 +261,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       base = state.browse.tab;
       for (const k of BROWSE_KEYS) if (state.browse[k]) p.set(`b.${k}`, String(state.browse[k]));
       if (base === "search" && state.scope !== "all") p.set("scope", state.scope);
+      if (base === "search" && state.within) { p.set("in", `${state.within.k}:${state.within.v}`); if (state.within.name) p.set("inn", state.within.name); }
     }
     if (state.docId) { p.set("doc", String(state.docId)); if (state.pid) p.set("p", state.pid); }
     else if (state.studyId) p.set("s", state.studyId);
@@ -280,6 +282,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     state.from = searching ? p.get("from") || "" : "";
     state.to = searching ? p.get("to") || "" : "";
     state.book = searching ? p.get("book") || "" : "";
+    { const m = searching ? /^(book|bookUri|year|series):(.+)$/.exec(p.get("in") || "") : null; state.within = m ? { k: m[1], v: m[2], name: (p.get("inn") || "").slice(0, 120) } : null; }
     state.group = p.get("group") || "passages";
     state.view = searching && p.get("view") === "all" ? "all" : null;
     state.cbook = state.view ? p.get("cbook") || "" : "";
@@ -288,6 +291,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       state.browse = { tab: base };
       for (const k of BROWSE_KEYS) { const v = p.get(`b.${k}`); if (v !== null) state.browse[k] = k === "year" ? Number(v) : k === "all" ? v === "true" : v; }
       if (!p.get("scope") && TAB_SCOPE[base]) state.scope = TAB_SCOPE[base];
+      state.within = placeOf(state.browse);
     } else state.browse = searching ? { tab: "search" } : null; // Search is where an emptied box comes back to
     state.docId = p.get("doc") ? Number(p.get("doc")) : null;
     state.pid = p.get("p") || null;
@@ -439,7 +443,17 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   let shelfNamed = null;
   const browseKey = (b) => JSON.stringify([b?.tab || null, ...BROWSE_KEYS.map((k) => b?.[k] ?? null)]);
   const shelfDepth = (b) => !!(b && (b.year || b.bookUri || b.book || b.series));
-  function nameShelf(name) { shelfNamed = { key: browseKey(state.browse), name }; nameEntry(); }
+  function nameShelf(name) { shelfNamed = { key: browseKey(state.browse), name }; if (state.within && !state.q.trim() && state.within.name !== name) { state.within.name = name; syncControls(); } nameEntry(); }
+  // The place in the shelves a search is kept to: inside a book of scripture, a year of conference,
+  // a manual or one series of the Papers, the search box searches that and nothing else. Leaving
+  // for the Library, tapping a shelf's button over the results, or "Search all of…" widens it.
+  function placeOf(browse) {
+    if (!browse || !browse.tab || browse.tab === "search") return null;
+    const k = browse.book ? "book" : browse.bookUri ? "bookUri" : browse.year ? "year" : browse.series ? "series" : null;
+    if (!k) return null;
+    return { k, v: String(browse[k]), name: shelfNamed && shelfNamed.key === browseKey(browse) ? shelfNamed.name : "" };
+  }
+  function withinParam() { return state.within ? { [state.within.k]: state.within.v } : null; }
   function setEntry(patch) {
     const cur = history.state || {};
     // a marker entry (a sheet or the stage over a place) stays one: push() reads the flag to know it is leaving from an overlay
@@ -556,11 +570,11 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     const from = tabLeft();
     rememberScroll();
     leaveSearch();
-    state.q = ""; state.docId = null; state.pid = null; state.studyId = null; state.browse = null; state.scope = "all";
+    state.q = ""; state.docId = null; state.pid = null; state.studyId = null; state.browse = null; state.scope = "all"; state.within = null;
     syncControls(); renderHome(); showList(); tabStep(from);
   }
   // A step within the shelves (a book, a year, a volume): a place of its own, so Back retraces it
-  function go(browse) { rememberScroll(); state.browse = browse; renderHome(); push(); }
+  function go(browse) { rememberScroll(); state.browse = browse; state.within = placeOf(browse); renderHome(); push(); syncControls(); }
   // Up a level within the shelves (the crumbs): no new entry. When the entry before is that level,
   // it is Back; otherwise this entry becomes the level, so Back still leads where it led.
   function goUp(browse) {
@@ -568,7 +582,8 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     state.browse = browse;
     const url = urlFor();
     if (here() > 0 && history.state?.prevUrl === url) { state.browse = was; history.back(); return; }
-    renderHome(); push(true);
+    state.within = placeOf(browse);
+    renderHome(); push(true); syncControls();
   }
   // Safari shows a control's pressed look (:active) under a finger only when the page listens
   // for touchstart. The home-screen app did (the edge swipe below); a Safari tab did not, so
@@ -688,7 +703,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     for (const b of document.querySelectorAll(".scopes button")) { const on = b.dataset.scope === state.scope; b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on)); }
     const on = $(".scopes button.on");
     if (on && on.scrollIntoView) { try { on.scrollIntoView({ block: "nearest", inline: "nearest" }); } catch (_) {} }
-    input.placeholder = state.scope && state.scope !== "all" ? `Search ${SCOPE_NAME[state.scope] || state.scope}…` : wide() && tabNow() === "search" ? "Search, or type a reference like Alma 32:21" : "Search, or a reference";
+    input.placeholder = state.within?.name ? `Search ${state.within.name}…` : state.scope && state.scope !== "all" ? `Search ${SCOPE_NAME[state.scope] || state.scope}…` : wide() && tabNow() === "search" ? "Search, or type a reference like Alma 32:21" : "Search, or a reference";
     $("#fSpeaker").value = state.speaker;
     $("#fFrom").value = state.from;
     $("#fTo").value = state.to;
@@ -1053,7 +1068,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     try {
       const asTyped = !!state.asTyped; state.asTyped = false;
       const data = await api("search", {
-        q, scope: state.scope, typeahead, limit: 40, offset: state.offset, asTyped,
+        q, scope: state.scope, typeahead, limit: 40, offset: state.offset, asTyped, within: withinParam(),
         speaker: state.speaker, from: state.from, to: state.to, book: state.book, group: state.group,
       });
       if (mySeq !== searchSeq) return;
@@ -1119,7 +1134,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     for (const [i, pq] of (plan.queries || []).entries()) {
       if (pq.q.trim().toLowerCase() === q.trim().toLowerCase()) continue;
       try {
-        const r = await api("search", { q: pq.q, scope: pq.scope && pq.scope !== "all" ? pq.scope : state.scope, limit: 10, light: true, speaker: state.speaker, from: state.from, to: state.to, book: state.book });
+        const r = await api("search", { q: pq.q, scope: pq.scope && pq.scope !== "all" ? pq.scope : state.scope, limit: 10, light: true, within: withinParam(), speaker: state.speaker, from: state.from, to: state.to, book: state.book });
         r.hits.forEach((h, rank) => { if (!have.has(h.paragraph_id)) { const prev = extra.get(h.paragraph_id); const score = 1 / (rank + 2 + i); if (prev) prev.score += score; else extra.set(h.paragraph_id, { hit: h, score }); } });
       } catch (_) {}
     }
@@ -1176,6 +1191,14 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     const frag = document.createDocumentFragment();
     const lt = listTrail(); if (lt) frag.append(lt);
     if (data.error) frag.append(el("div", { class: "status error", text: data.error }));
+    // kept to the book (year, manual, series) he was inside: said first, with the way out beside it
+    if (state.within) {
+      const wider = state.scope !== "all" ? SCOPE_NAME[state.scope] || state.scope : "the library";
+      frag.append(el("div", { class: "smart-line place-line", role: "status" }, [
+        el("span", { text: `Only in ${state.within.name || "this book"}` }),
+        el("button", { type: "button", class: "text-btn small widen-place", text: `Search all of ${wider}`, onclick: () => { state.within = null; syncControls(); runSearch({ typeahead: false }); } }),
+      ]));
+    }
     if (data.jump) {
       const j = data.jump;
       frag.append(el("button", { class: "jump", onclick: () => j.doc_id ? openDoc(j.doc_id, j.pid) : null }, [
@@ -1263,7 +1286,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     markActive();
     studiesInResults(data);
   }
-  function scopeLabel() { return state.scope === "all" ? "" : ` in ${SCOPE_NAME[state.scope] || state.scope}`; }
+  function scopeLabel() { return state.within?.name ? ` in ${state.within.name}` : state.scope === "all" ? "" : ` in ${SCOPE_NAME[state.scope] || state.scope}`; }
 
   // The best hit, in its place: the passage before and after it, and what to do with it.
   function bestCard(h) {
@@ -1333,7 +1356,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       // the same match and filters the count above the results used, so the two agree
       all = data.lexical_match
         ? await api("concordance", { match: data.lexical_match, filters: data.filters || {}, limit: 600, book: state.cbook || null, exact: state.exact })
-        : await api("matches", phrase ? { phrase, scope: state.scope, limit: 600 } : { words: terms.join(" "), mode: "all", scope: state.scope, limit: 600 });
+        : await api("matches", phrase ? { phrase, scope: state.scope, limit: 600, within: withinParam() } : { words: terms.join(" "), mode: "all", scope: state.scope, limit: 600, within: withinParam() });
     } catch (e) { listPane.replaceChildren(el("div", { class: "status error", text: `Could not gather the matches (${e.message}).` })); return; }
     if (state.view !== "all") return;
     // a chip the library no longer has (a rebuilt book) falls away rather than showing nothing
@@ -1562,7 +1585,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     rememberScroll();
     leaveSearch();
     state.q = "";
-    state.browse = { tab: key };
+    state.browse = { tab: key }; state.within = null;
     if (TAB_SCOPE[key]) state.scope = TAB_SCOPE[key];
     syncControls();
     renderHome();
@@ -1884,6 +1907,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     if (here() > 0 && history.state?.prevUrl === urlFor()) { state.browse = was.browse; state.q = was.q; state.docId = was.doc; state.pid = was.pid; state.studyId = was.study; leavingScroll = null; history.back(); return; }
     leaveSearch();
     if (TAB_SCOPE[browse.tab]) state.scope = TAB_SCOPE[browse.tab];
+    state.within = placeOf(browse);
     syncControls(); renderHome(); showList(); push();
   }
   // Previous and next, in the bar: the neighbour takes this page's place in the trail, so a run of
@@ -3361,7 +3385,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     if (tab === "jsp") browse.series = res.collection.replace(/^jsp-/, "");
     leaveSearch(); state.q = ""; if (!wide()) { state.docId = null; state.pid = null; state.studyId = null; }
     if (TAB_SCOPE[tab]) state.scope = TAB_SCOPE[tab];
-    syncControls(); state.browse = browse; renderHome(); showList(); push();
+    state.browse = browse; state.within = placeOf(browse); syncControls(); renderHome(); showList(); push();
   }
   // ["p21","p23","p24","p25"] as it is written in a reference: 21, 23–25
   function verseList(pids) {
@@ -4538,7 +4562,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   });
   $(".clear").addEventListener("click", () => { if (!state.ready) return; input.value = ""; state.q = ""; input.focus(); runSearch(); });
   for (const b of document.querySelectorAll(".scopes button")) {
-    b.addEventListener("click", () => { if (!state.ready) return; state.scope = b.dataset.scope; syncControls(); runSearch({ typeahead: false }); });
+    b.addEventListener("click", () => { if (!state.ready) return; state.scope = b.dataset.scope; state.within = null; syncControls(); runSearch({ typeahead: false }); });
   }
   $("#filterBtn").addEventListener("click", () => { filters.hidden = !filters.hidden; mainEl.classList.toggle("filters-open", !filters.hidden); $("#filterBtn").setAttribute("aria-expanded", String(!filters.hidden)); });
   for (const b of document.querySelectorAll("#tabs .tab[data-tab]")) b.addEventListener("click", () => switchTab(b.dataset.tab));
@@ -4566,7 +4590,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   input.addEventListener("click", () => {
     if (!state.ready || tabNow() === "search") return;
     rememberScroll();
-    state.browse = { tab: "search" };
+    state.browse = { tab: "search" }; // (the book or year he was inside stays the place to search: state.within)
     syncControls(); renderHome(); showList(); push(); setEntry({ place: "search" });
     focusBox();
   });
