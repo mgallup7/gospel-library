@@ -75,13 +75,10 @@ class LibraryViewController: CAPBridgeViewController {
     var chromeHidden = false {
         didSet {
             guard chromeHidden != oldValue else { return }
-            setNeedsStatusBarAppearanceUpdate()
+            // the bridge controller owns the status bar (its own property is not open to override)
+            setStatusBarVisible(!chromeHidden)
             setNeedsUpdateOfHomeIndicatorAutoHidden()
         }
-    }
-
-    override var prefersStatusBarHidden: Bool {
-        return chromeHidden || super.prefersStatusBarHidden
     }
 
     override var prefersHomeIndicatorAutoHidden: Bool {
