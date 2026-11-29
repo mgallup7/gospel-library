@@ -6,6 +6,10 @@ name: Test slice
 # on the devices is not touched. Run by hand.
 on:
   workflow_dispatch:
+    inputs:
+      collections:
+        description: "Shelves to cut, by slug, with commas"
+        default: "scriptures,study-helps"
 
 env:
   GOSPEL_LIBRARY_DATA: ${{ github.workspace }}/data
@@ -34,6 +38,8 @@ jobs:
         run: bin/ci-restore.sh
 
       - name: Cut the slice
+        env:
+          SLICE: ${{ inputs.collections }}
         run: |
           python3 - <<'PY'
           import os, sqlite3
@@ -45,16 +51,19 @@ jobs:
             CREATE TABLE notes(uri TEXT, note_id TEXT, marker TEXT, pid TEXT, html TEXT, text TEXT, refs TEXT);
             CREATE TABLE paras(uri TEXT, seq INT, pid TEXT, kind TEXT, verse INT, text TEXT);
           """)
-          n = {"scriptures": 0, "study-helps": 0, "notes": 0, "paras": 0}
+          import re
+          want = [w for w in (os.environ.get("SLICE") or "scriptures,study-helps").split(",") if re.fullmatch(r"[a-z0-9-]+", w.strip())]
+          want = [w.strip() for w in want]
+          n = {w: 0 for w in want}; n.update(notes=0, paras=0)
           rows = src.execute("""SELECT d.id, d.uri, c.slug, b.uri AS book_uri, b.title AS book_title, d.title, d.subtitle, d.body_html, d.par_first, d.par_last
                                 FROM documents d JOIN collections c ON c.id = d.collection_id LEFT JOIN books b ON b.id = d.book_id
-                                WHERE c.slug IN ('scriptures', 'study-helps')""").fetchall()
+                                WHERE c.slug IN (%s)""" % ",".join("?" * len(want)), want).fetchall()
           for r in rows:
               out.execute("INSERT OR REPLACE INTO docs VALUES (?,?,?,?,?,?,?)", (r["uri"], r["slug"], r["book_uri"], r["book_title"], r["title"], r["subtitle"], r["body_html"]))
               n[r["slug"]] += 1
               for f in src.execute("SELECT note_id, marker, pid, html, text, refs FROM footnotes WHERE document_id = ?", (r["id"],)):
                   out.execute("INSERT INTO notes VALUES (?,?,?,?,?,?,?)", (r["uri"], *f)); n["notes"] += 1
-              if r["slug"] == "study-helps" and r["par_first"] is not None:
+              if r["slug"] != "scriptures" and r["par_first"] is not None:
                   # by the page's own run of rows: the index is not searched by document
                   for p in src.execute("SELECT seq, pid, kind, verse, text FROM paragraphs WHERE rowid BETWEEN ? AND ?", (r["par_first"], r["par_last"])):
                       out.execute("INSERT INTO paras VALUES (?,?,?,?,?,?)", (r["uri"], *p)); n["paras"] += 1
