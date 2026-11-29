@@ -274,8 +274,29 @@ class WindowsPlugin: CAPInstancePlugin, CAPBridgedPlugin {
     let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "current", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "remember", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "remember", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "awake", returnType: CAPPluginReturnPromise)
     ]
+
+    /// The windows that have asked for the screen to stay on (a hymn is open in them). The idle
+    /// timer belongs to the whole app, so it is off while any window asks and back on when none does.
+    private static var awakeWindows = Set<ObjectIdentifier>()
+    private static func keepAwake(_ window: ObjectIdentifier, _ on: Bool) {
+        if on {
+            awakeWindows.insert(window)
+        } else {
+            awakeWindows.remove(window)
+        }
+        UIApplication.shared.isIdleTimerDisabled = !awakeWindows.isEmpty
+    }
+
+    deinit {
+        // a window closed with a hymn open must not leave the screen on for good
+        let me = ObjectIdentifier(self)
+        DispatchQueue.main.async {
+            WindowsPlugin.keepAwake(me, false)
+        }
+    }
 
     /// Declared in Info.plist under NSUserActivityTypes.
     static let activityType = "io.github.mgallup7.library.window"
@@ -341,6 +362,15 @@ class WindowsPlugin: CAPInstancePlugin, CAPBridgedPlugin {
                 result["hash"] = NSNull()
             }
             call.resolve(result)
+        }
+    }
+
+    @objc func awake(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        let me = ObjectIdentifier(self)
+        DispatchQueue.main.async {
+            WindowsPlugin.keepAwake(me, on)
+            call.resolve(["on": on])
         }
     }
 

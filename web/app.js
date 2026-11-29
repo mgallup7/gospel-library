@@ -1553,6 +1553,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   function syncPanes() {
     const b = document.body.classList;
     b.toggle("list-only", readerPane.hidden && panelPane.hidden);
+    syncAwake();
     const bar = !!readerPane.querySelector(":scope > .select-bar");
     readerPane.classList.toggle("selecting", bar); // the pane is a column while the bar is up, the bar ordered last
     b.toggle("sel-up", bar && !readerPane.hidden);
@@ -1755,6 +1756,38 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
         el("div", { class: "t", text: n.title }), el("div", { class: "s", text: n.subtitle || "" })]));
     }
   }
+
+  // A hymn is read hands-free for minutes, longer than a phone waits before it dims: while one is
+  // open the screen is held awake, and let go on leaving it, on hiding the app, and after twenty
+  // minutes without a touch (a phone left open on a hymn should not burn through its battery).
+  const Awake = (() => {
+    let want = false, lock = null, timer = 0;
+    const native = (on) => { try { if (window.Capacitor?.isPluginAvailable?.("Windows")) window.Capacitor.nativePromise("Windows", "awake", { on }).catch(() => {}); } catch (_) {} };
+    const take = () => {
+      if (!want || lock || document.visibilityState !== "visible") return;
+      try {
+        navigator.wakeLock?.request("screen").then((l) => {
+          if (!want || lock) { l.release?.()?.catch?.(() => {}); return; }
+          lock = l;
+          l.addEventListener?.("release", () => { if (lock === l) lock = null; });
+        }).catch(() => {});
+      } catch (_) {}
+    };
+    const drop = () => { const l = lock; lock = null; try { l?.release?.()?.catch?.(() => {}); } catch (_) {} };
+    function set(on) {
+      clearTimeout(timer);
+      if (on) timer = setTimeout(() => set(false), 20 * 60 * 1000);
+      if (on === want) { if (on) take(); return; }
+      want = on; native(on);
+      if (on) take(); else drop();
+    }
+    // the system lets a lock go when the app is hidden: ask again on coming back
+    document.addEventListener("visibilitychange", () => { if (want && document.visibilityState === "visible") { native(true); take(); } });
+    return { set, get on() { return want; } };
+  })();
+  function syncAwake() { try { Awake.set(hymnOpen()); } catch (_) {} } // (may be asked before the reader exists)
+  // a touch on the hymn starts the twenty minutes again, and takes the screen back after they ran out
+  for (const ev of ["pointerdown", "scroll"]) window.addEventListener(ev, syncAwake, { passive: true, capture: true });
 
   // ------------------------------------------------------------- hymns ----
   // On Sunday a hymn is known by its number, three or four times in a meeting. The Hymns screen is
@@ -1977,6 +2010,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     const hymnFoot = doc.collection === "hymns" ? hymnBar() : null;
     if (hymnFoot) hymnList().then(hymnTodayDraw);
     readerPane.replaceChildren(...[bar, twinLine, body, nav, foot, hymnFoot].filter(Boolean));
+    setTimeout(syncAwake, 0); // once this page is the one showing
     readerPane.classList.remove("has-study");
     readerPane.scrollTop = 0;
     unseen = readerPane.hidden; // drawn behind the board: it finds its verse when it is first shown

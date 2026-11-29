@@ -7,6 +7,12 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     const ctx = await browser.newContext({ viewport, hasTouch: true });
     const page = await ctx.newPage();
     page.on("pageerror", (e) => errors.push(`${name} pageerror: ${e}`));
+    // a stand-in for the screen lock, to count what is asked for and what is let go
+    await page.addInitScript(() => {
+      window.__wl = { asked: 0, held: 0 };
+      Object.defineProperty(navigator, "wakeLock", { configurable: true, value: { request: async () => { window.__wl.asked++; window.__wl.held++; let gone = false; return { release: async () => { if (!gone) { gone = true; window.__wl.held--; } }, addEventListener() {} }; } } });
+    });
+    const awake = () => page.evaluate(() => ({ ...window.__wl }));
     await page.goto(BASE);
     await page.fill("div.setup input", PASS); await page.press("div.setup input", "Enter");
     await page.waitForSelector("#homeBody .shelf-grid", { timeout: 120000 });
@@ -47,6 +53,8 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     s = await st();
     check(s.title === "The Spirit of God" && /^2 · The Spirit of God/.test(s.crumb || ""), `${name}: Open opens hymn 2, its number in the bar (${s.title}; ${s.crumb})`);
     check(s.chips.join() === "2*", `${name}: it joins today's hymns under the hymn (${s.chips})`);
+    let w = await awake();
+    check(w.held === 1, `${name}: an open hymn holds the screen awake (${JSON.stringify(w)})`);
     const d0 = s.depth;
     const bar = await page.evaluate(() => { const b = document.querySelector("#reader .hymn-bar").getBoundingClientRect(), n = document.querySelector("#reader .hymn-number").getBoundingClientRect(), tabs = document.querySelector("#tabs").getBoundingClientRect(); return { gap: Math.round((innerWidth < 760 ? tabs.top : innerHeight) - b.bottom), numH: Math.round(n.height), numW: Math.round(n.width) }; });
     check(Math.abs(bar.gap) <= 2 && bar.numH >= 44, `${name}: the bar under the hymn rides at the bottom with a Number button (${JSON.stringify(bar)})`);
@@ -81,6 +89,8 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     await tapEl("#reader .hymn-chip", "152"); await page.waitForTimeout(900);
     s = await st();
     check(s.title === "God Be with You Till We Meet Again", `${name}: and the next (${s.title})`);
+    w = await awake();
+    check(w.held === 1, `${name}: four hymns on, the screen is held once, not four times (${JSON.stringify(w)})`);
     await page.evaluate(() => (document.scrollingElement || document.documentElement).scrollTo(0, 99999)); await page.waitForTimeout(400);
     await page.screenshot({ path: `${SHOTS}hymns-${name}-3-hymn.png` });
     check((await st()).scrollX <= 0, `${name}: nothing makes the hymn slide sideways`);
@@ -94,6 +104,13 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     s = await st();
     if (name === "iphone") check(/^#hymns$/.test(s.hash) && s.chips.join() === "2,169,85,152,1001", `${name}: Back from the fifth hymn is one step to the Hymns screen (${s.hash}; ${s.chips})`);
     else check(/^#hymns$/.test(s.hash), `${name}: Back from the fifth hymn is one step to the Hymns screen (${s.hash})`);
+    w = await awake();
+    if (name === "iphone") check(w.held === 0, `${name}: leaving the hymn lets the screen go (${JSON.stringify(w)})`);
+    // a chapter of scripture does not hold it
+    await page.evaluate(async () => { const d = await GL.api("doc", { uri: "/scriptures/bofm/alma/32" }); if (d) GL.openDoc(d.id); });
+    await page.waitForTimeout(1200);
+    w = await awake();
+    check(w.held === 0, `${name}: a chapter of scripture does not hold the screen (${JSON.stringify(w)})`);
     // the list still opens a hymn, by title, and marks it for today
     await page.goto(BASE + "#hymns?b.bookUri=/manual/hymns"); await page.waitForSelector(".toc-row.hymn"); await page.waitForTimeout(500);
     const row = await page.evaluate(() => { const r = document.querySelector('.toc-row.hymn[aria-label^="Hymn 3,"]'); return { label: r?.getAttribute("aria-label"), bar: !!document.querySelector("#list .hymn-bar .hymn-number")?.offsetWidth, size: parseFloat(getComputedStyle(r.querySelector(".s")).fontSize) }; });
