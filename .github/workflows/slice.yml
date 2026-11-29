@@ -46,32 +46,34 @@ jobs:
           src = sqlite3.connect(os.path.join(os.environ["GOSPEL_LIBRARY_DATA"], "library.sqlite"))
           src.row_factory = sqlite3.Row
           out = sqlite3.connect("slice.sqlite")
+          import re
+          want = [w.strip() for w in (os.environ.get("SLICE") or "scriptures,study-helps").split(",") if re.fullmatch(r"[a-z0-9-]+", w.strip())]
+          marks = ",".join("?" * len(want))
+          # whole rows, so the test library is the real one in small: only the row ids are left behind
+          DOC = ["uri", "title", "subtitle", "author", "author_role", "kicker", "description", "date", "year", "month", "session", "section_path",
+                 "volume", "book_slug", "book_name", "chapter", "content_type", "sort_key", "word_count", "body_html", "content_hash", "fetched_at", "first_seen"]
+          BOOK = ["uri", "title", "content_type", "sort", "year", "month", "entry_count", "toc_json"]
           out.executescript("""
-            CREATE TABLE docs(uri TEXT PRIMARY KEY, collection TEXT, book_uri TEXT, book_title TEXT, title TEXT, subtitle TEXT, body_html BLOB);
+            CREATE TABLE collections(slug TEXT PRIMARY KEY, title TEXT, kind TEXT, sort INT);
+            CREATE TABLE books(collection TEXT, %s);
+            CREATE TABLE docs(collection TEXT, book_uri TEXT, %s);
             CREATE TABLE notes(uri TEXT, note_id TEXT, marker TEXT, pid TEXT, html TEXT, text TEXT, refs TEXT);
             CREATE TABLE paras(uri TEXT, seq INT, pid TEXT, kind TEXT, verse INT, text TEXT);
-            CREATE TABLE books(uri TEXT PRIMARY KEY, collection TEXT, title TEXT, content_type TEXT, sort INT, entry_count INT, toc_json TEXT);
-            CREATE TABLE more(uri TEXT PRIMARY KEY, section_path TEXT, sort_key INT, content_type TEXT, chapter TEXT, description TEXT, kicker TEXT);
-          """)
-          import re
-          want = [w for w in (os.environ.get("SLICE") or "scriptures,study-helps").split(",") if re.fullmatch(r"[a-z0-9-]+", w.strip())]
-          want = [w.strip() for w in want]
+          """ % (", ".join(BOOK), ", ".join(DOC)))
           n = {w: 0 for w in want}; n.update(notes=0, paras=0)
-          for b in src.execute("""SELECT b.uri, c.slug, b.title, b.content_type, b.sort, b.entry_count, b.toc_json FROM books b JOIN collections c ON c.id = b.collection_id
-                                   WHERE c.slug IN (%s)""" % ",".join("?" * len(want)), want):
-              out.execute("INSERT OR REPLACE INTO books VALUES (?,?,?,?,?,?,?)", tuple(b))
-          for m in src.execute("""SELECT d.uri, d.section_path, d.sort_key, d.content_type, d.chapter, d.description, d.kicker FROM documents d JOIN collections c ON c.id = d.collection_id
-                                   WHERE c.slug IN (%s)""" % ",".join("?" * len(want)), want):
-              out.execute("INSERT OR REPLACE INTO more VALUES (?,?,?,?,?,?,?)", tuple(m))
-          rows = src.execute("""SELECT d.id, d.uri, c.slug, b.uri AS book_uri, b.title AS book_title, d.title, d.subtitle, d.body_html, d.par_first, d.par_last
+          for c in src.execute("SELECT slug, title, kind, sort FROM collections WHERE slug IN (%s)" % marks, want):
+              out.execute("INSERT INTO collections VALUES (?,?,?,?)", tuple(c))
+          for b in src.execute("SELECT c.slug, %s FROM books b JOIN collections c ON c.id = b.collection_id WHERE c.slug IN (%s)" % (", ".join("b." + k for k in BOOK), marks), want):
+              out.execute("INSERT INTO books VALUES (%s)" % ",".join("?" * (len(BOOK) + 1)), tuple(b))
+          rows = src.execute("""SELECT d.id, d.par_first, d.par_last, c.slug, b.uri AS book_uri, %s
                                 FROM documents d JOIN collections c ON c.id = d.collection_id LEFT JOIN books b ON b.id = d.book_id
-                                WHERE c.slug IN (%s)""" % ",".join("?" * len(want)), want).fetchall()
+                                WHERE c.slug IN (%s)""" % (", ".join("d." + k for k in DOC), marks), want).fetchall()
           for r in rows:
-              out.execute("INSERT OR REPLACE INTO docs VALUES (?,?,?,?,?,?,?)", (r["uri"], r["slug"], r["book_uri"], r["book_title"], r["title"], r["subtitle"], r["body_html"]))
+              out.execute("INSERT INTO docs VALUES (%s)" % ",".join("?" * (len(DOC) + 2)), (r["slug"], r["book_uri"], *[r[k] for k in DOC]))
               n[r["slug"]] += 1
               for f in src.execute("SELECT note_id, marker, pid, html, text, refs FROM footnotes WHERE document_id = ?", (r["id"],)):
                   out.execute("INSERT INTO notes VALUES (?,?,?,?,?,?,?)", (r["uri"], *f)); n["notes"] += 1
-              if r["slug"] != "scriptures" and r["par_first"] is not None:
+              if r["par_first"] is not None:
                   # by the page's own run of rows: the index is not searched by document
                   for p in src.execute("SELECT seq, pid, kind, verse, text FROM paragraphs WHERE rowid BETWEEN ? AND ?", (r["par_first"], r["par_last"])):
                       out.execute("INSERT INTO paras VALUES (?,?,?,?,?,?)", (r["uri"], *p)); n["paras"] += 1
