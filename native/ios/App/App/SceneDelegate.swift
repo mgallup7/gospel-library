@@ -70,6 +70,24 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 // MARK: - One window's view controller
 
 class LibraryViewController: CAPBridgeViewController {
+    /// Full screen reading (the web side's "Full"): the status bar and the home indicator step back
+    /// with the app's own bars, and return with them.
+    var chromeHidden = false {
+        didSet {
+            guard chromeHidden != oldValue else { return }
+            setNeedsStatusBarAppearanceUpdate()
+            setNeedsUpdateOfHomeIndicatorAutoHidden()
+        }
+    }
+
+    override var prefersStatusBarHidden: Bool {
+        return chromeHidden || super.prefersStatusBarHidden
+    }
+
+    override var prefersHomeIndicatorAutoHidden: Bool {
+        return chromeHidden
+    }
+
     /// The place (a location hash) this window was opened or restored at; nil for an ordinary window.
     var openedHash: String?
     /// True when the system brought this window back from a previous run.
@@ -275,7 +293,8 @@ class WindowsPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "open", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "current", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "remember", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "awake", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "awake", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "chrome", returnType: CAPPluginReturnPromise)
     ]
 
     /// The windows that have asked for the screen to stay on (a hymn is open in them). The idle
@@ -371,6 +390,14 @@ class WindowsPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             WindowsPlugin.keepAwake(me, on)
             call.resolve(["on": on])
+        }
+    }
+
+    @objc func chrome(_ call: CAPPluginCall) {
+        let hidden = call.getBool("hidden") ?? false
+        DispatchQueue.main.async {
+            self.library?.chromeHidden = hidden
+            call.resolve(["hidden": hidden])
         }
     }
 

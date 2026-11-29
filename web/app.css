@@ -286,7 +286,7 @@ main {
   body { display: flex; flex-direction: column; }
   .bar { position: static; flex: none; }
   .filters, .banner { flex: none; }
-  main { flex: 1; min-height: 0; height: auto; grid-template-columns: minmax(320px, 38%) 1fr; }
+  main { flex: 1; min-height: 0; height: auto; position: relative; --list-w: max(320px, 38%); grid-template-columns: var(--list-w) 1fr; }
   .pane { overflow-y: auto; -webkit-overflow-scrolling: touch; }
   #list { border-right: 1px solid var(--rule); }
   .back { display: none !important; }
@@ -1900,3 +1900,31 @@ body.hymns-up #list { padding-bottom: 0; }
 .sheet.hymn-sheet { max-height: none; overflow: visible; padding-top: 22px; }
 .sheet.hymn-sheet .close { display: none; }
 @media (min-width: 760px) and (min-height: 500px) { .sheet.hymn-sheet { width: min(420px, 62vw); } }
+
+/* ---- full screen: the page alone (app.js Full) ---- */
+body.fs { --tabs-h: 0px; --rail-w: 0px; padding-left: var(--safe-left); padding-bottom: 0; }
+body.fs .tabs, body.fs .bar, body.fs #filters, body.fs .banner, body.fs main > #list, body.fs #reader > .reader-bar, body.fs #beside .bs-bar, body.fs .bs-track { display: none !important; }
+body.fs main { grid-template-columns: 1fr !important; }
+body.fs #reader .doc, body.fs #beside .doc { padding-top: calc(22px + var(--safe-top)); }
+.fs-out { position: fixed; top: calc(8px + var(--safe-top)); right: calc(8px + var(--safe-right)); z-index: 40; width: 44px; height: 44px; border-radius: 22px; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-2); background: var(--paper); box-shadow: 0 0 0 1px var(--rule), 0 2px 10px rgba(0, 0, 0, .10); opacity: .82; touch-action: manipulation; }
+@supports ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) { .fs-out { background: color-mix(in srgb, var(--paper) 72%, transparent); -webkit-backdrop-filter: saturate(180%) blur(14px); backdrop-filter: saturate(180%) blur(14px); } }
+.fs-out[hidden] { display: none; }
+.fs-out svg { width: 22px; height: 22px; }
+.fs-out:active { opacity: 1; background: var(--chrome-2); }
+.reader-bar .fs-btn { flex: none; color: var(--accent); }
+.reader-bar .fs-btn svg { width: 21px; height: 21px; }
+body.presenting .fs-out { display: none; }
+
+/* ---- the line between the list and the page, to drag (app.js); the handle is the one two pages share ---- */
+.ld-div { display: none; }
+@media (min-width: 760px) and (min-height: 500px) {
+  .ld-div:not([hidden]) { display: block; position: absolute; top: 0; bottom: 0; left: var(--list-w); width: 1px; margin-left: -1px; z-index: 8; background: transparent; }
+  .ld-grip { position: absolute; left: -2px; top: 50%; width: 5px; height: 36px; margin-top: -18px; border-radius: 3px; background: color-mix(in srgb, var(--ink-3) 60%, var(--paper)); pointer-events: none; transition: height .12s, margin-top .12s, width .12s, left .12s; }
+  .ld-grab { position: absolute; top: 0; bottom: 0; left: -8px; width: 17px; touch-action: none; cursor: col-resize; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .ld-grab::after { content: ""; position: absolute; left: -14px; top: 50%; width: 44px; height: 96px; margin-top: -48px; }
+  .ld-grab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 6px; }
+  .ld-div.live { background: var(--accent); box-shadow: 0 0 0 .5px var(--accent); }
+  .ld-div.live .ld-grip { background: var(--accent); width: 7px; left: -3px; height: 56px; margin-top: -28px; }
+  body.ld-dragging main { -webkit-user-select: none; user-select: none; cursor: col-resize; }
+}
+@media (prefers-reduced-motion: reduce) { .ld-grip { transition: none; } }

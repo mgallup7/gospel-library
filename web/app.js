@@ -1554,6 +1554,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     const b = document.body.classList;
     b.toggle("list-only", readerPane.hidden && panelPane.hidden);
     syncAwake();
+    try { if (Full.on && readerPane.hidden) Full.set(false); } catch (_) {}
     const bar = !!readerPane.querySelector(":scope > .select-bar");
     readerPane.classList.toggle("selecting", bar); // the pane is a column while the bar is up, the bar ordered last
     b.toggle("sel-up", bar && !readerPane.hidden);
@@ -1756,6 +1757,123 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
         el("div", { class: "t", text: n.title }), el("div", { class: "s", text: n.subtitle || "" })]));
     }
   }
+
+  // Full screen: the page alone. The rail (or the tab bar), the search box, the list and the page's
+  // own bar all go, and with two pages open both stay with the divider between them. One button
+  // in, and one button out in the same corner, which brings everything back as it was with the
+  // same verse at the top. It is a way of looking, not a place: it is not in the address or the
+  // history, it ends on leaving the page, and each window has its own.
+  const ICON_FULL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg>';
+  const ICON_UNFULL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h5V4M20 9h-5V4M4 15h5v5M20 15h-5v5"/></svg>';
+  const Full = (() => {
+    let on = false, out = null;
+    const native = (hidden) => { try { if (window.Capacitor?.isPluginAvailable?.("Windows")) window.Capacitor.nativePromise("Windows", "chrome", { hidden }).catch(() => {}); } catch (_) {} };
+    // the verse at the top of the page, and how far under the top edge it sits, so it can be put back
+    function hold() {
+      const u = (() => { try { return topUnit(); } catch (_) { return null; } })();
+      return u ? { u, y: u.getBoundingClientRect().top } : null;
+    }
+    function put(h, lift) {
+      if (!h || !h.u.isConnected) return;
+      const d = h.u.getBoundingClientRect().top - h.y - lift;
+      if (!d) return;
+      if (readerPane.scrollHeight > readerPane.clientHeight + 1 && getComputedStyle(readerPane).overflowY !== "visible") readerPane.scrollTop += d;
+      else window.scrollBy(0, d);
+    }
+    function set(want) {
+      want = !!want && !readerPane.hidden;
+      if (want === on) return;
+      const bar = $(".reader-bar", readerPane);
+      const h = hold();
+      on = want;
+      document.body.classList.toggle("fs", on);
+      if (!out) {
+        out = el("button", { type: "button", class: "fs-out", "aria-label": "Leave full screen", title: "Leave full screen", onclick: () => set(false), html: ICON_UNFULL });
+        document.body.append(out);
+      }
+      out.hidden = !on;
+      // the words stay where the eye left them on the glass
+      put(h, 0);
+      native(on);
+      say(on ? "Full screen" : "Full screen off");
+      if (on) try { out.focus({ preventScroll: true }); } catch (_) {}
+      else try { $(".reader-bar .fs-btn", readerPane)?.focus({ preventScroll: true }); } catch (_) {}
+      try { measureBar(); } catch (_) {}
+      window.dispatchEvent(new Event("resize")); // the panes re-measure (bars, the second page's stops)
+    }
+    document.addEventListener("keydown", (e) => { if (on && e.key === "Escape" && !e.defaultPrevented && !overlay) { e.preventDefault(); set(false); } });
+    return { set, get on() { return on; } };
+  })();
+
+  // The line between the list and the page can be dragged, on an iPad, to give either more room;
+  // where it is left is kept. It is the same handle as the one between two pages (beside.js): a
+  // hairline with a grip, a strip along it and a pad at the grip that take the finger, a double
+  // tap to put it back. The page keeps its top verse while it moves.
+  (() => {
+    const main = $("main");
+    const MIN_LIST = 280, MIN_PAGE = 380;
+    const div = el("div", { class: "ld-div", hidden: true }, [el("span", { class: "ld-grip", "aria-hidden": "true" })]);
+    const grab = el("div", { class: "ld-grab", role: "separator", tabindex: "0", "aria-orientation": "vertical", "aria-label": "The line between the list and the page. Drag to give either more room; double tap to put it back." });
+    div.append(grab);
+    main.append(div);
+    const apply = (px) => {
+      if (px == null) main.style.removeProperty("--list-w");
+      else main.style.setProperty("--list-w", `clamp(${MIN_LIST}px, ${Math.round(px)}px, calc(100% - ${MIN_PAGE}px))`);
+      grab.setAttribute("aria-valuenow", String(Math.round(100 * listPane.getBoundingClientRect().width / Math.max(1, main.getBoundingClientRect().width))));
+    };
+    const kept = Number(store.get("listWidth"));
+    if (kept > 0) apply(kept);
+    const usual = () => Math.max(320, main.getBoundingClientRect().width * 0.38);
+    let drag = null, lastTap = 0;
+    const hold = () => { const u = (() => { try { return topUnit(); } catch (_) { return null; } })(); return u ? { u, y: u.getBoundingClientRect().top } : null; };
+    const put = (h) => { if (h && h.u.isConnected) { const d = h.u.getBoundingClientRect().top - h.y; if (d) readerPane.scrollTop += d; } };
+    grab.addEventListener("pointerdown", (e) => {
+      if (e.button) return;
+      drag = { id: e.pointerId, x0: e.clientX, w0: listPane.getBoundingClientRect().width, moved: false, h: hold() };
+      try { grab.setPointerCapture(e.pointerId); } catch (_) {}
+      div.classList.add("live"); document.body.classList.add("ld-dragging");
+      e.preventDefault();
+    });
+    grab.addEventListener("pointermove", (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dx = e.clientX - drag.x0;
+      if (!drag.moved && Math.abs(dx) < 3) return;
+      drag.moved = true;
+      let w = drag.w0 + dx;
+      if (Math.abs(w - usual()) < 14) w = usual(); // it catches at its usual place
+      apply(w); put(drag.h);
+    });
+    const end = (e) => {
+      if (!drag || (e.pointerId !== undefined && e.pointerId !== drag.id)) return;
+      const was = drag; drag = null;
+      div.classList.remove("live"); document.body.classList.remove("ld-dragging");
+      if (was.moved) {
+        const w = listPane.getBoundingClientRect().width;
+        if (Math.abs(w - usual()) < 2) { store.set("listWidth", 0); apply(null); } else store.set("listWidth", Math.round(w));
+        window.dispatchEvent(new Event("resize"));
+        lastTap = 0;
+      } else {
+        const now = Date.now();
+        if (now - lastTap < 400) { const h = hold(); store.set("listWidth", 0); apply(null); put(h); window.dispatchEvent(new Event("resize")); say("The list is back to its usual width"); lastTap = 0; } else lastTap = now;
+      }
+    };
+    grab.addEventListener("pointerup", end);
+    grab.addEventListener("pointercancel", end);
+    grab.addEventListener("keydown", (e) => {
+      const step = e.key === "ArrowLeft" ? -24 : e.key === "ArrowRight" ? 24 : 0;
+      if (!step) return;
+      e.preventDefault();
+      const h = hold();
+      apply(listPane.getBoundingClientRect().width + step); put(h);
+      store.set("listWidth", Math.round(listPane.getBoundingClientRect().width));
+    });
+    // shown only where a list and a page stand side by side
+    const sync = () => { div.hidden = !wide() || listPane.hidden || (readerPane.hidden && panelPane.hidden) || getComputedStyle(listPane).display === "none" || document.body.classList.contains("beside-open") || document.body.classList.contains("fs"); };
+    new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ["class", "data-tab"] });
+    for (const p of [listPane, readerPane, panelPane]) new MutationObserver(sync).observe(p, { attributes: true, attributeFilter: ["hidden"] });
+    window.addEventListener("resize", sync);
+    setTimeout(sync, 0);
+  })();
 
   // A hymn is read hands-free for minutes, longer than a phone waits before it dims: while one is
   // open the screen is held awake, and let go on leaving it, on hiding the app, and after twenty
@@ -1978,6 +2096,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       doc.collection && doc.collection.startsWith("jsp-") ? el("button", { class: "text-btn cite-btn", text: "Cite", title: "Copy a citation for this page", onclick: () => citePapers(doc) }) : null,
       el("a", { class: "icon-btn bar-extra", href: doc.source_url, target: "_blank", rel: "noopener", onclick: (e) => outside(e, doc.source_url), title: doc.collection && doc.collection.startsWith("jsp-") ? "Open on josephsmithpapers.org" : "Open on churchofjesuschrist.org", "aria-label": doc.collection && doc.collection.startsWith("jsp-") ? "Open on josephsmithpapers.org" : "Open on churchofjesuschrist.org", html: ICON_OUT }),
       el("span", { class: "pane-switch-slot" }),
+      el("button", { type: "button", class: "icon-btn fs-btn", "aria-label": "Full screen", title: "Full screen", onclick: () => Full.set(true), html: ICON_FULL }),
     ].filter(Boolean));
     const body = el("article", { class: "doc" }, [sanitize(doc.body_html || "")]);
     if (doc.footnotes && doc.footnotes.length) {
@@ -4776,7 +4895,16 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   for (const id of ["#fSpeaker", "#fFrom", "#fTo", "#fBook"]) $(id).addEventListener("change", applyFilters);
   for (const b of document.querySelectorAll("#fGroup button")) b.addEventListener("click", () => { state.group = b.dataset.group; applyFilters(); });
   $("#fClear").addEventListener("click", () => { state.speaker = state.from = state.to = state.book = ""; state.group = "passages"; syncControls(); runSearch({ typeahead: false }); });
-  window.addEventListener("resize", () => { if (!state.ready) return; if (state.docId) showReader(); else showList(); });
+  // A resize re-lays the panes. On a phone that stays a phone (it was turned, or its bars moved)
+  // there is nothing to re-lay, and the page must not be thrown back to its top.
+  let wasWide = wide();
+  window.addEventListener("resize", () => {
+    if (!state.ready) return;
+    const w = wide();
+    if (w === wasWide && !w) { measureBar(); return; }
+    wasWide = w;
+    if (state.docId) showReader(); else showList();
+  });
   document.addEventListener("keydown", (e) => {
     if (show) {
       if ((e.key === " " || e.key === "Enter") && e.target && e.target.closest && e.target.closest(".stage-controls button")) return; // the button takes it
