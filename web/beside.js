@@ -79,6 +79,50 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     return null;
   }
 
+  // ---- two parallel texts move together ------------------------------------------
+  // When the two sides hold the same chapter (English beside its Greek or Hebrew) or a pair the
+  // library knows to be parallel (Isaiah 53 and Mosiah 14), scrolling one moves the other so the
+  // same verse sits at the same height, as a parallel Bible's columns do. It is on for those
+  // pairs, one tap turns it off, and it is never offered for anything else.
+  let linkOn = true, driven = null, drivenAt = 0, linkRaf = 0;
+  function parallel() {
+    const r = GL.reading;
+    if (!cur || !r || !r.open || !r.doc) return false;
+    const a = r.doc, b = cur.doc;
+    return a.id === b.id || (a.twins || []).some((t) => t.doc_id === b.id) || (b.twins || []).some((t) => t.doc_id === a.id);
+  }
+  function follow(fromSc, fromBody, fromUnder, toSc, toBody, toUnder) {
+    const edge = fromSc.getBoundingClientRect().top + fromUnder;
+    let u = null;
+    for (const v of fromBody.querySelectorAll("p.verse[id]")) { if (v.getBoundingClientRect().bottom > edge + 1) { u = v; break; } }
+    if (!u) return;
+    const t = toBody.querySelector(`#${CSS.escape(u.id)}`);
+    if (!t) return;
+    const r = u.getBoundingClientRect(), tr = t.getBoundingClientRect();
+    // above the edge by a share of its own height: the other side's verse is that share above too
+    const want = r.top >= edge ? r.top - edge : -((edge - r.top) / Math.max(1, r.height)) * tr.height;
+    const d = Math.round(tr.top - (toSc.getBoundingClientRect().top + toUnder) - want);
+    if (!d) return;
+    driven = toSc; drivenAt = performance.now();
+    toSc.scrollTop += d;
+  }
+  function linkScroll(e) {
+    if (!linkOn || !cur || !up() || !wide() || stacked()) return;
+    const from = e.currentTarget;
+    if (from === driven && performance.now() - drivenAt < 120) return; // the echo of our own move
+    if (!parallel()) return;
+    cancelAnimationFrame(linkRaf);
+    linkRaf = requestAnimationFrame(() => {
+      const reader = document.querySelector("#reader"), rb = reader && reader.querySelector(".doc");
+      if (!reader || !rb || !cur) return;
+      const under = reader.querySelector(":scope > .reader-bar")?.offsetHeight || 0;
+      if (from === reader) follow(reader, rb, under, scroller, cur.body, 0);
+      else follow(scroller, cur.body, 0, reader, rb, under);
+    });
+  }
+  document.querySelector("#reader")?.addEventListener("scroll", linkScroll, { passive: true });
+  const ICON_LINK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg>';
+
   // ---- the pane, made the first time it is asked for ---------------------------
   function build() {
     if (pane) return;
@@ -90,6 +134,7 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     divider = el("div", { class: "bs-div" }, [el("span", { class: "bs-grip" }), el("span", { class: "bs-grab", role: "separator", tabindex: "0", "aria-label": "Divider between the two pages. Drag to resize, double-tap to even out." })]);
     track = el("div", { class: "bs-track", hidden: true });
     scroller.addEventListener("scroll", saveSoon, { passive: true });
+    scroller.addEventListener("scroll", linkScroll, { passive: true });
     scroller.addEventListener("click", onBodyClick);
     // Left and Right with the focus in this pane turn its chapter, and never reach the reader's own keys
     pane.addEventListener("keydown", (e) => {
@@ -118,6 +163,8 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
       back, title,
       doc.prev || doc.next ? el("span", { class: "bs-nav", role: "group", "aria-label": "Previous and next, this side" }, [arrow(doc.prev, "Previous", I.prev), arrow(doc.next, "Next", I.next)]) : null,
       el("div", { class: "bs-spacer" }),
+      parallel() ? el("button", { type: "button", class: "bs-link", "aria-pressed": String(linkOn), title: "Move the two pages together", "aria-label": "Linked: the two pages scroll together, verse beside verse", html: ICON_LINK,
+        onclick: (e) => { linkOn = !linkOn; e.currentTarget.setAttribute("aria-pressed", String(linkOn)); GL.say?.(linkOn ? "The two pages move together" : "The two pages move on their own"); if (linkOn) { const reader = document.querySelector("#reader"); follow(reader, reader.querySelector(".doc"), reader.querySelector(":scope > .reader-bar")?.offsetHeight || 0, scroller, cur.body, 0); } } }) : null,
       el("button", { type: "button", class: "bs-swap", title: "Swap the two pages", "aria-label": "Swap: bring this page to the reader", onclick: swap }, [el("span", { class: "g", html: I.swap }), el("span", { class: "w", text: "Swap" })]),
       el("button", { type: "button", class: "bs-close", "aria-label": `Close ${nameOf(doc)}`, title: "Close this side", html: I.close, onclick: () => close() }),
     ].filter(Boolean));
@@ -468,8 +515,20 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     return (qi >= 0 ? h.slice(0, qi) : h) + "?" + p.toString();
   };
   let poll = null;
+  // the main page's top verse, to put back once the layout has changed under it
+  function holdReader() {
+    const reader = document.querySelector("#reader"), body = reader && !reader.hidden ? reader.querySelector(".doc") : null;
+    if (!body) return () => {};
+    const at = topUnit(reader, body, reader.querySelector(":scope > .reader-bar")?.offsetHeight || 0);
+    if (!at || !at.pid) return () => {};
+    return () => requestAnimationFrame(() => {
+      const t = body.isConnected ? body.querySelector(`#${CSS.escape(at.pid)}`) : null;
+      if (t) reader.scrollTop += t.getBoundingClientRect().top - reader.getBoundingClientRect().top - (reader.querySelector(":scope > .reader-bar")?.offsetHeight || 0) - at.off;
+    });
+  }
   function mount() {
     if (pane.isConnected) return;
+    const put = holdReader();
     main.append(divider, pane, track);
     document.body.classList.add("beside-open");
     pressSplit();
@@ -477,8 +536,10 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     applyRatio();
     poll = setInterval(watchList, 500);
     refit();
+    put();
   }
   function unmount() {
+    const put = pane && pane.isConnected ? holdReader() : () => {};
     clearInterval(poll); poll = null;
     clearTimeout(saveTimer);
     shutMenu();
@@ -490,6 +551,7 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     picking = false; pickSeq++; if (pick) pick.remove();
     pressSplit();
     refit();
+    put();
   }
   // Closing is one tap and forgets the pair. When the pane went without being asked to (a tab
   // of the rail, the divider run to the edge), the toast offers it back.
@@ -592,13 +654,21 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     main.style.setProperty("--bs-a", String(Math.round(ratio * 1000)));
     main.style.setProperty("--bs-b", String(Math.round((1 - ratio) * 1000)));
   }
-  const nearest = (r) => STOPS.reduce((best, s) => (Math.abs(s[0] - r) < Math.abs(best[0] - r) ? s : best));
+  // a stop that would leave either page under 340pt of width is not offered (a small window keeps to half)
+  const MIN_PANE = 340;
+  function stopsNow() {
+    if (stacked()) return STOPS;
+    const w = main.getBoundingClientRect().width;
+    const ok = STOPS.filter(([s]) => Math.min(s, 1 - s) * w >= MIN_PANE);
+    return ok.length ? ok : [STOPS[1]];
+  }
+  const nearest = (r) => stopsNow().reduce((best, s) => (Math.abs(s[0] - r) < Math.abs(best[0] - r) ? s : best));
   function drawTrack(r, closing) {
     const at = nearest(r)[0];
     const side = stacked() ? "top" : "left";
     track.className = "bs-track" + (stacked() ? " stack" : "");
     track.replaceChildren(
-      ...STOPS.map(([s, name]) => el("span", { class: "bs-stop" + (!closing && s === at ? " at" : ""), style: `${side}:${(s * 100).toFixed(3)}%` }, [el("i"), el("b", { text: name })])),
+      ...stopsNow().map(([s, name]) => el("span", { class: "bs-stop" + (!closing && s === at ? " at" : ""), style: `${side}:${(s * 100).toFixed(3)}%` }, [el("i"), el("b", { text: name })])),
       el("span", { class: "bs-stop end" + (closing ? " at" : ""), style: `${side}:${stacked() ? 96 : 93}%` }, [el("b", { text: cur ? `Close ${nameOf(cur.doc)}` : "Close this side" })]),
     );
     track.hidden = false;
@@ -660,6 +730,7 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     grab.addEventListener("dblclick", (e) => { e.preventDefault(); setRatio(0.5); }); // a mouse on a desk
     // a keyboard: the arrows move between the stops, Enter evens out
     grab.addEventListener("keydown", (e) => {
+      const STOPS = stopsNow();
       const i = STOPS.findIndex(([s]) => s === nearest(ratio)[0]);
       const less = e.key === "ArrowLeft" || e.key === "ArrowUp", more = e.key === "ArrowRight" || e.key === "ArrowDown";
       if (!less && !more && e.key !== "Enter") return;

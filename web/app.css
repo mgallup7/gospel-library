@@ -1969,3 +1969,10 @@ body.presenting .fs-out { display: none; }
   body.beside-open.bs-list-over main > #list { width: auto; right: 0; bottom: auto; height: calc(100% * var(--bs-a, 500) / 1000); border-right: 0; border-bottom: 1px solid var(--rule); }
   .bs-list-back { left: 50%; bottom: auto; top: calc(100% * var(--bs-a, 500) / 1000 - 60px); max-width: calc(100% - 32px); }
 }
+
+/* two parallel texts side by side: the link switch, and no strip saying to read them side by side */
+@media (min-width: 760px) and (min-height: 500px) {
+  .bs-bar .bs-link { width: 40px; }
+  .bs-bar .bs-link[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
+  body.beside-open:not(.list-only) #reader .twin-wrap { display: none; }
+}
