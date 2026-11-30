@@ -877,7 +877,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     listPane.replaceChildren(box);
     const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
     // inside the apps (native/): one line for a build to read, saying whether this web view can keep the library
-    if (NATIVE) { try { console.log("GL-NATIVE-CHECK " + JSON.stringify({ storage: status.mode, build: window.GL_BUILD || null, home: window.GL_HOME, modelInApp: !!window.GL_MODEL_LOCAL })); } catch (_) {} }
+    if (NATIVE) { try { console.log("GL-NATIVE-CHECK " + JSON.stringify({ storage: status.mode, build: window.GL_BUILD || null, home: window.GL_HOME, modelInApp: !!window.GL_MODEL_LOCAL, fullRail: !!document.querySelector("#tabs .fs-rail"), splitRail: !!document.querySelector("#tabs .bs-rail"), ready: document.readyState })); } catch (_) {} }
     if (status.mode !== "opfs") {
       note.textContent = NATIVE ? "This device cannot keep the library between launches, so it downloads each time the app opens."
         : "This browser cannot keep the library between visits, so it downloads each time you open the app. Adding it to the home screen fixes that on iPhone and iPad.";
@@ -1805,9 +1805,13 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     // On an iPad the way in is in the rail, under Split, where there is always room (the page's
     // bar is full: one more button there folded the text sizes away). On a phone it is in the bar.
     const rail = el("button", { type: "button", class: "fs-rail", disabled: true, "aria-label": "Full screen: the page alone", title: "Full screen", onclick: () => set(true) }, [el("span", { class: "tab-ic", html: ICON_FULL }), el("span", { class: "tab-lb", text: "Full" })]);
-    const seat = () => { const gap = $("#tabs .tabs-gap"); if (gap && !rail.isConnected) gap.before(rail); };
-    if (document.readyState === "complete") setTimeout(seat, 0); else window.addEventListener("load", () => setTimeout(seat, 0));
-    return { set, get on() { return on; }, sync: () => { rail.disabled = readerPane.hidden; } };
+    // seated at once, and again on every later sign that the page is ready: build 140 waited for
+    // the window's "load" alone, which the app's web view did not deliver, and the button never came
+    const seat = () => { const gap = $("#tabs .tabs-gap"); if (!gap) return; const split = $("#tabs .bs-rail"); if (!rail.isConnected) gap.before(rail); if (split && rail.previousElementSibling !== split) split.after(rail); };
+    seat();
+    for (const ev of ["DOMContentLoaded", "load", "pageshow"]) window.addEventListener(ev, seat);
+    for (const ms of [0, 300, 1500]) setTimeout(seat, ms);
+    return { set, get on() { return on; }, sync: () => { seat(); rail.disabled = readerPane.hidden; } };
   })();
 
   // The line between the list and the page can be dragged, on an iPad, to give either more room;

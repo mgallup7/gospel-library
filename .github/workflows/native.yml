@@ -135,6 +135,7 @@ jobs:
           echo "$line"
           [ -n "$line" ] || { echo "The app never reached its setup screen: a module did not load."; exit 1; }
           echo "$line" | grep -Eq 'storage[\\"]*:[\\"]*opfs' || { echo "The web view cannot keep the library on the device (storage is not opfs)."; exit 1; }
+          echo "$line" | grep -Eq 'fullRail[\\"]*:[\\"]*true' || { echo "The Full screen button is not in the rail in the app's own web view."; exit 1; }
       # More than one window (iPad): a debug build's page asks the Windows plugin through the bridge
       # and logs GL-WINDOWS-CHECK. Started with -GLWindowsOpenTest the first window opens a second
       # one (GL-WINDOWS-SCENES 2) and the second reports what the two web views share. Then the app
