@@ -44,7 +44,9 @@
     flick = null;
     if (!on()) { pinch = null; return; }
     if (e.touches.length === 2) {
-      pinch = pageOf(e.touches[0].target) && pageOf(e.touches[1].target) ? { d: gap(e) } : null;
+      // both fingers on the second page: that side alone is sized (beside.js)
+      const second = !!(e.touches[0].target.closest?.("#beside") && e.touches[1].target.closest?.("#beside"));
+      pinch = pageOf(e.touches[0].target) && pageOf(e.touches[1].target) ? { d: gap(e), second } : null;
       return;
     }
     pinch = null;
@@ -60,8 +62,9 @@
   document.addEventListener("touchmove", (e) => {
     if (pinch && e.touches.length === 2) {
       const d = gap(e);
-      if (pinch.d > 0 && d / pinch.d >= 1.25) { pinch.d = d; try { GL.resize(1); } catch (_) {} }
-      else if (pinch.d > 0 && d / pinch.d <= 0.8) { pinch.d = d; try { GL.resize(-1); } catch (_) {} }
+      const size = (by) => { try { if (pinch.second && window.Beside?.resize) window.Beside.resize(by); else GL.resize(by); } catch (_) {} };
+      if (pinch.d > 0 && d / pinch.d >= 1.25) { pinch.d = d; size(1); }
+      else if (pinch.d > 0 && d / pinch.d <= 0.8) { pinch.d = d; size(-1); }
       return;
     }
     if (!flick) return;

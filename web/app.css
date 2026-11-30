@@ -1976,3 +1976,24 @@ body.presenting .fs-out { display: none; }
   .bs-bar .bs-link[aria-pressed="true"] { color: var(--accent); background: color-mix(in srgb, var(--accent) 13%, transparent); }
   body.beside-open:not(.list-only) #reader .twin-wrap { display: none; }
 }
+
+/* two pages open: the list is hidden, so the main page's bar carries a button that brings it up over that side */
+.bs-list-btn { display: none; }
+@media (min-width: 760px) and (min-height: 500px) {
+  body.beside-open:not(.list-only) #reader > .reader-bar .bs-list-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 36px; border-radius: var(--r-ctl); color: var(--accent); }
+  .bs-list-btn svg { width: 21px; height: 21px; }
+  .bs-list-btn:active, .bs-list-btn:hover { background: var(--chrome-2); }
+  body.bs-list-over #reader > .reader-bar .bs-list-btn { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+}
+
+/* ---- a hymn on the page: lines close together, a clear gap between verses, the number large (it
+   is checked against the board), a rule where the verses printed below the music begin ---- */
+.doc .song-number { font: 700 1.9em/1.05 var(--sans); font-variant-numeric: tabular-nums; color: var(--ink); margin: 0 0 .15em; }
+.doc figure.music { margin-top: .6em; }
+.doc figure.music > .label { font-style: italic; color: var(--ink-2); margin-bottom: 1em; }
+.doc figure.music .poetry p.line { margin: 0 0 .1em; line-height: 1.42; }
+.doc figure.music .stanza { margin: 0 0 1.15em; }
+.doc figure.music .stanza + .stanza { margin-top: 0; }
+.doc figure.music .stanza .verse-number { font-size: .86em; color: var(--ink); }
+.doc figure.music .verses-below-the-music { margin-top: 1.3em; padding-top: 1.15em; border-top: 1px solid var(--rule); }
+.toc-row.hymn .hymn-bare { display: block; font: var(--ui-12) var(--sans); color: var(--ink-3); margin-top: 2px; }

@@ -79,6 +79,33 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     return null;
   }
 
+  // ---- this side's own text size ---------------------------------------------------
+  // A pinch on this side, or the two rows in its menu, size this side alone (a dictionary entry
+  // can sit small beside the chapter it explains). Left alone it follows the main page's size.
+  const SIZES = [15, 16, 17, 18, 19, 21, 23, 26, 30, 34];
+  const rootSize = () => parseInt(getComputedStyle(document.documentElement).getPropertyValue("--reading-size")) || 17;
+  let ownSize = Number(GL.store.get("besideSize")) || null;
+  function applySize() {
+    if (!pane) return;
+    if (ownSize && ownSize !== rootSize()) pane.style.setProperty("--reading-size", ownSize + "px"); else pane.style.removeProperty("--reading-size");
+  }
+  function resizeHere(delta) {
+    if (!pane) return;
+    const at = cur ? topUnit(scroller, cur.body, 0) : null;
+    if (delta === 0) ownSize = null;
+    else {
+      const now = ownSize || rootSize();
+      let i = SIZES.indexOf(now);
+      if (i < 0) i = SIZES.findIndex((x) => x >= now);
+      ownSize = SIZES[Math.max(0, Math.min(SIZES.length - 1, i + delta))];
+      if (ownSize === rootSize()) ownSize = null;
+    }
+    GL.store.set("besideSize", ownSize);
+    applySize();
+    if (at) place(at.pid, at.off);
+    GL.say?.(ownSize ? `This side: text size ${ownSize}` : "This side follows the main page's text size");
+  }
+
   // ---- two parallel texts move together ------------------------------------------
   // When the two sides hold the same chapter (English beside its Greek or Hebrew) or a pair the
   // library knows to be parallel (Isaiah 53 and Mosiah 14), scrolling one moves the other so the
@@ -477,6 +504,9 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
       act(I.find, "Open something else", openPicker),
       // this page in the reader, by the app's own open (so Back returns from it); the pane stays
       act(I.out, "Open in the main page", () => { const at = topUnit(scroller, cur.body, 0); GL.openDoc(cur.doc.id, at ? at.pid : null); }),
+      act("<b>A</b>", "Larger text on this side", () => resizeHere(1)),
+      act('<b style="font-size:.8em">A</b>', "Smaller text on this side", () => resizeHere(-1)),
+      ownSize ? act("<b>=</b>", "Same text size as the main page", () => resizeHere(0)) : null,
       lang ? act(`<b>${lang === "Greek" ? "α" : "א"}</b>`, cur.body.classList.contains("with-orig") ? `Hide the ${lang} here` : `Show the ${lang} here`, () => setOrig(!cur.body.classList.contains("with-orig"))) : null,
     ]);
     const can = doc.collection === "scriptures" ? !!doc.book_slug : !!(doc.book && doc.book.uri);
@@ -530,6 +560,7 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     if (pane.isConnected) return;
     const put = holdReader();
     main.append(divider, pane, track);
+    applySize();
     document.body.classList.add("beside-open");
     pressSplit();
     listKey = keyNow();
@@ -592,7 +623,14 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
   // the deck, which needs the whole width, still asks the second page to give way.
   const docNow = () => { const m = /[?&]doc=(\d+)/.exec(location.hash); return m ? m[1] : null; };
   let over = null; // { key, doc }: the list is up over the main page; what the address was before
-  const backPill = el("button", { type: "button", class: "bs-list-back", hidden: true, onclick: () => { if (over) history.back(); } });
+  const backPill = el("button", { type: "button", class: "bs-list-back", hidden: true, onclick: () => { if (!over) return; if (over.manual) listOver(false); else history.back(); } });
+  // The list brought up by its own button (a page opened from a search has no Back to its results
+  // while two pages share the width): the address has not changed, so stepping it away changes nothing.
+  function listUp() {
+    if (!up() || !wide() || document.body.classList.contains("list-only")) return;
+    if (over) { listOver(false); return; }
+    listOver(true, { key: keyNow(), doc: docNow(), manual: true });
+  }
   function listOver(on, was) {
     if (on === !!over) return;
     over = on ? was : null;
@@ -611,7 +649,8 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     const alone = !wide() || document.body.classList.contains("list-only");
     if (over) {
       // a page was chosen, or he went back to where he was, or the main page is gone: the list steps back
-      if (alone || d !== over.doc || k === over.key) { listOver(false); listKey = k; }
+      if (alone || d !== over.doc || (!over.manual && k === over.key)) { listOver(false); listKey = k; }
+      else if (over.manual && k !== listKey) { listKey = k; over.manual = false; over.key = null; } // he went somewhere in the list: from here it is as if the list had been asked for
       return;
     }
     if (k === listKey) return;
@@ -953,6 +992,13 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     const r = GL.reading;
     if (r && r.open) remember(r.doc);
     const rb = [...readerEl.children].find((n) => n.classList.contains("reader-bar"));
+    if (rb && !rb.querySelector(".bs-list-btn")) {
+      // shown only while two pages are open (app.css): the list is hidden then, and Back may lead to another page, not to it
+      const first = rb.querySelector(".trail-back");
+      const lb = el("button", { type: "button", class: "bs-list-btn", title: "Show the list", "aria-label": "Show the list (search results, or the shelves) over this page", onclick: listUp,
+        html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M9 7h11M9 12h11M9 17h11"/><circle cx="4.5" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.5" cy="17" r="1" fill="currentColor" stroke="none"/></svg>' });
+      if (first && first.parentNode === rb) first.after(lb); else rb.prepend(lb);
+    }
     if (!rb || rb.querySelector(".bs-split")) return;
     const before = rb.querySelector(".size-btns") || rb.querySelector(".pane-switch-slot");
     const wrap = splitButton();
@@ -1042,5 +1088,5 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
   window.addEventListener("pagehide", () => { if (cur) save(); });
   document.addEventListener("visibilitychange", () => { if (cur && document.visibilityState === "hidden") save(); });
 
-  window.Beside = { can, button, jumpButton, open, restore, step: (dir) => { if (cur) step(dir > 0 ? cur.doc.next : cur.doc.prev); }, close: () => close(), swap, pick: () => openPicker(), get isOpen() { return up(); }, get doc() { return cur ? cur.doc : null; } };
+  window.Beside = { can, button, jumpButton, open, restore, step: (dir) => { if (cur) step(dir > 0 ? cur.doc.next : cur.doc.prev); }, close: () => close(), swap, resize: resizeHere, pick: () => openPicker(), get isOpen() { return up(); }, get doc() { return cur ? cur.doc : null; } };
 })();

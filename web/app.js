@@ -1752,7 +1752,9 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     for (const n of book.nodes || []) {
       if (n.kind === "section") body.append(el("div", { class: "toc-row section", role: "heading", "aria-level": "3" }, [el("div", { class: "t", text: n.title })]));
       else if (state.browse?.tab === "hymns" && /^\d+$/.test(n.subtitle || "")) body.append(el("button", { class: "toc-row hymn", disabled: !n.doc_id, "data-doc": n.doc_id, "aria-label": `Hymn ${n.subtitle}, ${n.title}`,
-        onclick: () => n.doc_id && openHymn({ n: Number(n.subtitle), id: n.doc_id }) }, [el("div", { class: "t", text: n.title }), el("div", { class: "s", text: n.subtitle })]));
+        onclick: () => n.doc_id && openHymn({ n: Number(n.subtitle), id: n.doc_id }) }, [
+          el("div", { class: "t" }, [n.title, hymnData && hymnData.byId.get(Number(n.doc_id))?.words === false ? el("span", { class: "hymn-bare", text: "no words in this app" }) : null].filter(Boolean)),
+          el("div", { class: "s", text: n.subtitle })]));
       else body.append(el("button", { class: "toc-row" + (n.depth > 1 ? " sub" : ""), disabled: !n.doc_id, "data-doc": n.doc_id, onclick: () => n.doc_id && openDoc(n.doc_id, null) }, [
         el("div", { class: "t", text: n.title }), el("div", { class: "s", text: n.subtitle || "" })]));
     }

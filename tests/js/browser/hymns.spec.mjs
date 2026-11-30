@@ -91,6 +91,14 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     check(s.title === "God Be with You Till We Meet Again", `${name}: and the next (${s.title})`);
     w = await awake();
     check(w.held === 1, `${name}: four hymns on, the screen is held once, not four times (${JSON.stringify(w)})`);
+    // on the page: the lines of a verse sit close, the verses stand apart, the number is large
+    const lay = await page.evaluate(() => {
+      const st = [...document.querySelectorAll("#reader .doc figure.music .stanza")];
+      const l = [...st[0].querySelectorAll("p.line")].map((x) => x.getBoundingClientRect());
+      const within = l[1].top - l[0].bottom, between = st[1].getBoundingClientRect().top - st[0].querySelector("p.line:last-child").getBoundingClientRect().bottom;
+      return { within: Math.round(within), between: Math.round(between), line: Math.round(l[0].height), num: parseFloat(getComputedStyle(document.querySelector("#reader .doc .song-number")).fontSize), body: parseFloat(getComputedStyle(document.querySelector("#reader .doc")).fontSize) };
+    });
+    check(lay.within <= 4 && lay.between >= lay.line * 0.6 && lay.num >= lay.body * 1.6, `${name}: a hymn's verses stand apart and its number is large (${JSON.stringify(lay)})`);
     await page.evaluate(() => (document.scrollingElement || document.documentElement).scrollTo(0, 99999)); await page.waitForTimeout(400);
     await page.screenshot({ path: `${SHOTS}hymns-${name}-3-hymn.png` });
     check((await st()).scrollX <= 0, `${name}: nothing makes the hymn slide sideways`);
@@ -114,6 +122,8 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     // the list still opens a hymn, by title, and marks it for today
     await page.goto(BASE + "#hymns?b.bookUri=/manual/hymns"); await page.waitForSelector(".toc-row.hymn"); await page.waitForTimeout(500);
     const row = await page.evaluate(() => { const r = document.querySelector('.toc-row.hymn[aria-label^="Hymn 3,"]'); return { label: r?.getAttribute("aria-label"), bar: !!document.querySelector("#list .hymn-bar .hymn-number")?.offsetWidth, size: parseFloat(getComputedStyle(r.querySelector(".s")).fontSize) }; });
+    const bare = await page.evaluate(() => [...document.querySelectorAll(".toc-row.hymn")].filter((r) => r.querySelector(".hymn-bare")).map((r) => r.querySelector(".s").textContent));
+    check(bare.join() === "86,219,299", `${name}: the hymns held without their words say so in the list (${bare})`);
     check(row.label === "Hymn 3, Now Let Us Rejoice" && row.bar && row.size >= 16, `${name}: a list row says its number, and the list has the Number button too (${JSON.stringify(row)})`);
     // a reload keeps today's hymns; Clear empties them
     await page.goto(BASE + "#hymns"); await page.reload(); await page.waitForSelector(".hymn-dock .hp-keys", { timeout: 30000 }); await page.waitForTimeout(700);

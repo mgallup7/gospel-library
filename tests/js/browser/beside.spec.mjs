@@ -338,6 +338,22 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     await page.tap(".bs-list-back"); await page.waitForTimeout(900);
     sw_lo = await page.evaluate(() => ({ over: document.body.classList.contains("bs-list-over"), open: !!document.querySelector("#beside")?.offsetWidth, reader: !!document.querySelector("#reader .doc")?.offsetWidth }));
     check(!sw_lo.over && sw_lo.open && sw_lo.reader, `Back to the page should leave the pair as it was (${JSON.stringify(sw_lo)})`);
+      // the list button in the main page's bar: the list up over that side and away again, the address untouched
+      const sw_h0 = await page.evaluate(() => location.hash);
+      await page.tap("#reader .reader-bar .bs-list-btn"); await page.waitForTimeout(700);
+      let sw_lb = await page.evaluate(() => ({ over: document.body.classList.contains("bs-list-over"), pill: document.querySelector(".bs-list-back:not([hidden])")?.textContent || null, hash: location.hash, pane: !!document.querySelector("#beside")?.offsetWidth }));
+      check(sw_lb.over && /^Back to /.test(sw_lb.pill || "") && sw_lb.hash === sw_h0 && sw_lb.pane, `the list button should bring the list up over the main page and change nothing else (${JSON.stringify(sw_lb)})`);
+      await page.tap("#reader .reader-bar .bs-list-btn").catch(() => page.tap(".bs-list-back")); await page.waitForTimeout(600);
+      sw_lb = await page.evaluate(() => ({ over: document.body.classList.contains("bs-list-over"), hash: location.hash }));
+      check(!sw_lb.over && sw_lb.hash === sw_h0, `and step it away again (${JSON.stringify(sw_lb)})`);
+      // this side's own text size: its menu makes it larger and the main page stays as it was
+      const sw_sz = () => page.evaluate(() => [parseFloat(getComputedStyle(document.querySelector("#reader .doc")).fontSize), parseFloat(getComputedStyle(document.querySelector("#beside .doc")).fontSize)]);
+      const sw_s0 = await sw_sz();
+      await page.evaluate(() => Beside.resize(1)); await page.waitForTimeout(300);
+      const sw_s1 = await sw_sz();
+      check(sw_s1[0] === sw_s0[0] && sw_s1[1] > sw_s0[1], `the second page's text should grow alone (${sw_s0} to ${sw_s1})`);
+      await page.evaluate(() => Beside.resize(0)); await page.waitForTimeout(300);
+      check((await sw_sz())[1] === sw_s0[1], "the second page's text should go back to the main page's size");
     }
 
     // Present fills the window and returns to the pair; Settings opens over it
