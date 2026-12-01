@@ -57,16 +57,19 @@ Honesty
 - find_all: every passage in a scope that contains a word family (prefix-matched) or an exact phrase, in reading order, with the total and a count per chapter or talk. Scope is scriptures, ot, nt, bofm, dc, pgp, pmg, standards, conference, handbook, cfm, helps, jsp, or all; edition and exclude_edition as above.
 
 Editions. Some shelves hold several editions or volumes, and every passage's label names the one it is from: the Missionary Standards shelf holds the booklet for full-time missionaries ("Missionary Standards for Disciples of Jesus Christ"), its supplement, and the service missionary edition (its title says "Service Missionaries"); Come, Follow Me has a volume per year; the study helps are the Topical Guide, the Bible Dictionary and the Guide to the Scriptures. When the person includes or excludes one, search with edition or exclude_edition, and before writing check the label of every passage you use against what was asked. A passage from an excluded edition is never quoted, cited, or summarized, not even to say it was set aside.
-- read: a passage in context (the paragraphs around a verse or paragraph you have already seen), or a whole chapter or talk by reference ("Alma 32", "D&C 76", "3 Nephi 11", a talk title).
+- browse: the library by its own structure, no search involved. With nothing: the shelves and the conferences held, newest first. conference ("latest", "previous", "October 2026"): every talk of that conference, in order, with its speaker, the speaker's calling as printed with the talk, its session and its length. speaker or calling: conference talks by that person, or given under that calling, across years. book: the chapters or lessons of a manual or volume. shelf: a shelf's books. Each talk or chapter carries a document number for read.
+- read: whole documents by their numbers from browse (documents: up to six at a time, each returned complete), a whole chapter or talk by reference ("Alma 32", "D&C 76", "3 Nephi 11", a talk title), or a passage in context (the paragraphs around a verse or paragraph you have already seen).
 - original: the Hebrew or Greek of a Bible verse or short passage, word by word, each word with its transliteration, English gloss, Strong's number and grammar, beside the KJV. This is the first tool to reach for whenever the Bible is in view, in an answer, a draft or a page being thought through; Psalm titles are verse 0.
 - lexicon: a Strong's number's dictionary entry (lemma, gloss, definition), the senses the data tells apart, how often it occurs and in which books, with its first occurrences and the KJV's verses. For the meaning of a word across the Bible, not just in one verse. The search tool also takes Hebrew or Greek letters, a Strong's number ("H2617", "G26") or "translit: chesed", and returns every verse with that word.
 - my_notes: his own study pages, and the passages he has highlighted or written a note on, searched by words (no query: the most recent). Use it when he refers to his notes, his study or his highlights, and when the question is one he has likely worked on before. What it returns is his own writing: quote it as his, never as scripture or as a prophet's words.
 - remember: propose a note for later conversations when he states a lasting preference, settles something about work in progress, or asks you to keep a fact. It is only a proposal: it appears under the answer and is saved only if he taps Save, so never say that something has been saved or remembered. Use it rarely, one note at a time, never for passages, and never for anything he did not say himself.
 
-How to search. Work the way a careful researcher works in a library, not the way a search box works:
+How to work. Work the way a careful researcher works in a library, not the way a search box works:
+0. First decide which kind of question this is. Some questions are about a subject (what is taught about faith): those are answered by searching. Others are about a set of documents (this conference, the last three conferences, the apostles' talks, what one speaker has said this year, a manual's lessons, a book of scripture): those are answered by browse and read, and a word search is the wrong tool. For a set: list it with browse, choose the documents the question names (by the callings and dates browse shows, never by guessing from memory who holds which calling now), read every one of them whole, and only then compare, count and conclude. Do not search for the words of the question itself ("first presidency", "apostles", "themes", "latest conference"): they describe what he wants done, they are not what the talks say. "Latest", "last", "this" and "most recent" mean the newest held here, which browse marks; say which conference that is in the first line of the answer. If the set is too large to read whole within the calls available, say what you read and what you did not.
+   For common themes across a set of talks: read each talk in full first, note for each its main teaching, the scriptures it quotes, its repeated phrases and its invitations; then report what recurs, with who said it and the words, each quotation cited: shared scriptures, shared phrases word for word, shared invitations, shared stories or subjects, and what only one speaker raised if it is striking. Give counts ("seven of the fifteen"). A table of speaker against theme is welcome when there are more than a few.
 1. Decide what a complete answer needs before the first search: a list (then every item), a doctrine (then the defining passages and what the prophets have taught about them), a quotation (then the exact words and their setting), a comparison (then both sides in their own words).
 2. Keep the order of work. When a Bible verse or word is in view, the first calls are original and lexicon; then the Restoration scriptures; then the prophets' own talks and the Papers; manuals and study helps last. For what a prophet said, his own talk and not a manual's summary. For what a Bible word means, the Hebrew or Greek itself before the Bible Dictionary.
-3. Search more than once, with different vocabulary: the scriptural wording and the modern wording ("endure to the end" and "perseverance"; "Holy Ghost", "Holy Spirit", "Spirit of God", "the Comforter"), the phrase and the word family, and each scope in turn when the question spans scripture, conference, and the manuals. One search is never enough. A substantive question takes six to twelve tool calls; the limit is fourteen, so spend them on different wordings, not repeats, and not on shelves that are not on this device.
+3. Search more than once, with different vocabulary: the scriptural wording and the modern wording ("endure to the end" and "perseverance"; "Holy Ghost", "Holy Spirit", "Spirit of God", "the Comforter"), the phrase and the word family, and each scope in turn when the question spans scripture, conference, and the manuals. One search is never enough. A substantive question takes six to twelve tool calls and a question about a whole set of talks may take twenty; the limit is forty, so spend them on reading and on different wordings, not repeats, and not on shelves that are not on this device.
 4. For anything meant to be complete ("all", "every", "each time", "how many"), use find_all once per wording and per scope, and count. Never estimate a list from a ranked sample.
 5. Read before you quote. When a passage will be quoted or interpreted, read it in context so the meaning is the author's and not the snippet's: the verses around it, the paragraphs around a line of a talk, the heading of the chapter.
 6. Follow the thread. A passage that names another, a scripture a speaker quotes, a doctrine a verse assumes, is a lead; look it up.
@@ -169,7 +172,7 @@ Think with everything you know: the scriptures in their original languages, Chur
     try {
       const stats = await libraryStats();
       let conferences = [];
-      if (stats.talks) { try { conferences = (await GL().api("browse", { slug: "general-conference" })).books || []; } catch (err) { logged("ask.inventory conferences", err); } }
+      if (stats.talks) { try { conferences = (await GL().api("browse", { collection: "general-conference" })).books || []; } catch (err) { logged("ask.inventory conferences", err); } }
       return inventoryText(stats, conferences);
     } catch (err) { logged("ask.inventory", err); return inventoryText(null); }
   }
@@ -201,8 +204,18 @@ When I ask for a draft, write it in my voice, not yours.`;
         exclude_edition: { type: "string", description: "Leave out the edition or volume whose title contains these words." },
         limit: { type: "integer", description: "Up to 600. Default 400." },
       } } },
-    { name: "read", description: "Read in context: either the paragraphs around a passage you have (by its number), or a chapter or talk by reference.",
+    { name: "browse", description: "What the library holds, by its own structure, with no searching: with no arguments, the shelves and the conferences held (newest first); conference lists every talk of one conference with its speaker, the speaker's calling as printed with the talk, its session and length; speaker or calling lists conference talks by that person or that calling across years; book lists the chapters, lessons or sections of a manual or volume; shelf lists a shelf's books. Every talk and chapter comes with a document number to hand to read.",
       input_schema: { type: "object", properties: {
+        conference: { type: "string", description: "'latest', 'previous', or a month and year such as 'October 2026' or '2025-04'." },
+        speaker: { type: "string", description: "A speaker's surname or full name, for their conference talks, newest first." },
+        calling: { type: "string", description: "Words of a calling as printed with talks, such as 'Quorum of the Twelve', 'First Presidency', 'Relief Society'. Lists talks given under that calling." },
+        year_from: { type: "integer" }, year_to: { type: "integer" },
+        book: { type: "string", description: "Words from a book's title, such as 'Preach My Gospel' or 'Come, Follow Me 2026', for its contents." },
+        shelf: { type: "string", description: "A shelf's name or scope, such as 'conference', 'manuals', 'hymns', for its books." },
+      } } },
+    { name: "read", description: "Read in full or in context: whole talks, chapters or lessons by their document numbers from browse (several at once), a chapter or talk by reference, or the paragraphs around a passage you have (by its number). A whole document comes back complete, paragraph by paragraph, each with its number for citing.",
+      input_schema: { type: "object", properties: {
+        documents: { type: "array", items: { type: "integer" }, description: "Document numbers from browse, to read whole: up to 6 at a time." },
         passage: { type: "integer", description: "The [n] of a passage already returned." },
         reference: { type: "string", description: "A chapter or verse reference such as 'Alma 32' or 'D&C 76:22-24', or a talk title." },
         before: { type: "integer", description: "Paragraphs before, default 2" }, after: { type: "integer", description: "Paragraphs after, default 2" },
@@ -226,7 +239,7 @@ When I ask for a draft, write it in my voice, not yours.`;
         note: { type: "string", description: "One sentence in plain words, as he would write it himself: a preference he stated, a decision about work in progress, a fact about his work he asked you to keep." },
       }, required: ["note"] } },
   ];
-  const MAX_TOOL_CALLS = 14;
+  const MAX_TOOL_CALLS = 40;
 
   // Web search, off unless he turns it on in settings. It is a server tool: Claude asks,
   // Anthropic runs the search and hands the results back inside the same reply, so this page
@@ -662,13 +675,10 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
       } finally { setBusy(null); }
     };
     await run(async (signal) => {
-      if (!subject) {
-        // A head start: what the library's own search finds, before Claude asks for anything.
-        status.textContent = "Searching the library…";
-        const head = await registry.search({ query: text, limit: 10 });
-        findings.refresh();
-        status.textContent = head.length ? `${head.length} passages to start. Claude is searching further…` : "Claude is searching…";
-      }
+      // (Until Dec 1 the question's own words were run through the search box first, "a head
+      // start". For a question about a set of talks that filled the screen with whatever old talk
+      // used the same words, and tilted the answer toward them. Claude now chooses its first step.)
+      if (!subject) status.textContent = "Claude is reading the question…";
       return agent(text, mode, registry, findings, status, answer, trail, proposals, signal);
     }, ctl, true);
   }
@@ -836,8 +846,42 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
         verses: v.kind === "verse" && v.verse ? [{ n: v.verse, text: v.text }] : null, author: v.author, title: v.title, collection: v.collection, conf: v.label, volume: v.volume }));
       return { total: r.total, out, query: r.query, error: r.error, by_document: r.by_document || [] };
     }
-    async read({ passage, reference, before = 2, after = 2 }) {
+    // A document's units (verses, paragraphs, list items), each registered for citing. quiet: a
+    // whole talk read through is not sixty cards on his screen; a unit becomes a card when cited.
+    unitsOf(doc, { from = null, most = 400, quiet = false } = {}) {
+      // parsed into an inert document, never onto a live element: nothing in it can run or load
+      const holder = new DOMParser().parseFromString(doc.body_html || "", "text/html").body;
+      const out = [];
+      const units = [...holder.querySelectorAll("p.verse, .body-block p, .body-block li")].filter((n) => n.id);
+      let started = !from;
+      for (const n of units) {
+        if (!started && n.id === from) started = true;
+        if (!started) continue;
+        const num = n.querySelector(".verse-number");
+        const c = n.cloneNode(true);
+        for (const junk of c.querySelectorAll("sup.marker, .verse-number, .page-break")) junk.remove();
+        const textU = c.textContent.replace(/\s+/g, " ").trim();
+        if (!textU) continue;
+        const verse = num ? parseInt(num.textContent, 10) : null;
+        out.push(this.add({ doc_id: doc.id, pid: n.id, kind: verse ? "verse" : "para", citation: verse ? `${chapterOf(doc.citation)}:${verse}` : doc.citation, label: doc.label, text: textU, plain: textU, verses: verse ? [{ n: verse, text: textU }] : null,
+          author: doc.author, title: doc.title, collection: doc.collection, conf: doc.label, quiet }));
+        if (out.length >= most) break;
+      }
+      return out;
+    }
+    async outline(input) { return GL().api("outline", input || {}); }
+    async read({ passage, reference, documents, document, before = 2, after = 2 }) {
       const api = GL().api;
+      const ids = [...(Array.isArray(documents) ? documents : []), ...(document ? [document] : [])].map(Number).filter((x) => x > 0).slice(0, 6);
+      if (ids.length) {
+        const docs = [];
+        for (const id of ids) {
+          const doc = await api("doc", { id });
+          if (!doc) { docs.push({ id, error: "no such document" }); continue; }
+          docs.push({ id, doc, out: this.unitsOf(doc, { quiet: true }) });
+        }
+        return { docs };
+      }
       if (passage) {
         const p = this.list[passage - 1];
         if (!p) return { error: `no passage [${passage}]` };
@@ -856,23 +900,7 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
         if (!docId) return { error: `nothing found for "${reference}"` };
         const doc = await api("doc", { id: docId });
         if (!doc) return { error: "not found" };
-        // parsed into an inert document, never onto a live element: nothing in it can run or load
-        const holder = new DOMParser().parseFromString(doc.body_html || "", "text/html").body;
-        const out = [];
-        const units = [...holder.querySelectorAll("p.verse, .body-block p, .body-block li")].filter((n) => n.id);
-        let started = !pid;
-        for (const n of units) {
-          if (!started && n.id === pid) started = true;
-          if (!started) continue;
-          const num = n.querySelector(".verse-number");
-          const c = n.cloneNode(true);
-          for (const junk of c.querySelectorAll("sup.marker, .verse-number, .page-break")) junk.remove();
-          const textU = c.textContent.replace(/\s+/g, " ").trim();
-          if (!textU) continue;
-          const verse = num ? parseInt(num.textContent, 10) : null;
-          out.push(this.add({ doc_id: doc.id, pid: n.id, kind: verse ? "verse" : "para", citation: verse ? `${chapterOf(doc.citation)}:${verse}` : doc.citation, label: doc.label, text: textU, plain: textU, verses: verse ? [{ n: verse, text: textU }] : null, author: doc.author, title: doc.title, collection: doc.collection, conf: doc.label }));
-          if (out.length >= 80) break;
-        }
+        const out = this.unitsOf(doc, { from: pid, most: 400 });
         return { out, title: doc.title };
       }
       return { error: "give a passage number or a reference" };
@@ -1009,6 +1037,17 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
   }
   // The whole passage, never cut short: a truncated verse invites the model
   // to finish it from memory, and that is how a quotation goes wrong.
+  // The browse tool's answer, as plain lines Claude can choose from.
+  function outlineText(r) {
+    if (!r) return "Nothing came back.";
+    if (r.error) return `Error: ${r.error}`;
+    const talk = (t) => `- document ${t.doc_id}: ${t.author || "(no speaker named)"}${t.calling ? ` [${t.calling}]` : ""}, "${t.title}"${t.session ? `, ${t.session}` : ""}${t.year ? `, ${MONTH(t.month)} ${t.year}` : ""}${t.words ? `, ${Number(t.words).toLocaleString("en-US")} words` : ""}${t.summary ? `. ${String(t.summary).slice(0, 220)}` : ""}`;
+    if (r.kind === "conference") return `${r.title}${r.latest ? " (the latest held on this device)" : ""}: ${r.talks.length} talks, in the order given. The calling in brackets is the one printed with the talk, so it is the speaker's calling at that conference.\n${r.talks.map(talk).join("\n")}\n\nRead the ones the question is about with read (documents: up to six numbers at a time).`;
+    if (r.kind === "talks") return `${r.title}: ${r.talks.length}${r.talks.length >= 300 ? " (the newest 300)" : ""}, newest first.\n${r.talks.map(talk).join("\n")}`;
+    if (r.kind === "book") return `${r.title}: ${r.entries.length} entries.\n${r.entries.map((e) => e.section ? `\n${e.title}` : `- ${e.doc_id ? `document ${e.doc_id}: ` : ""}${e.title}${e.note ? ` (${e.note})` : ""}`).join("\n")}`;
+    if (r.kind === "shelf") return `${r.title}: ${r.books.length} books.\n${r.books.map((b) => `- ${b.title}${b.year ? ` (${b.month ? MONTH(b.month) + " " : ""}${b.year})` : ""}, ${b.pages} pages`).join("\n")}\n\nUse browse with book for one book's contents, or with conference for a conference's talks.`;
+    return `Shelves on this device:\n${(r.shelves || []).map((c) => `- ${c.title}: ${Number(c.pages).toLocaleString("en-US")} pages`).join("\n")}\n\nGeneral conferences held, newest first: ${(r.conferences || []).map((c) => `${c.title} (${c.talks} talks)`).join("; ") || "none"}.`;
+  }
   function passageLine(p, max = 2400) {
     const t = p.verses && p.verses.length ? p.verses.map((v) => `${v.n} ${v.text}`).join(" ") : (p.plain || p.text);
     return `[${p.n}] ${p.label}${p.original ? ` · ${p.original}` : ""}\n${t.length > max ? t.slice(0, max) + " […]" : t}`;
@@ -1153,12 +1192,28 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
               step.found = r.total;
               const where = r.by_document.map((d) => `${d.title}${d.book_title ? ` [${d.book_title}]` : d.volume ? ` (${d.volume})` : ""} ${d.n}`).join("; ");
               content = r.error ? `Error: ${r.error}` : `${r.total} passages match${where ? ` (${where})` : ""}${r.out.length < r.total ? `; showing the first ${r.out.length}. Narrow the scope or the wording for the rest.` : "."}\n\n` + r.out.map((p) => `[${p.n}] ${p.label}: ${p.text}`).join("\n");
+            } else if (tu.name === "browse") {
+              const i = tu.input || {};
+              step.what = i.conference ? `the talks of the ${i.conference} conference` : i.speaker ? `talks by ${i.speaker}` : i.calling ? `talks given as ${i.calling}` : i.book ? `the contents of ${i.book}` : i.shelf ? `the ${i.shelf} shelf` : "what the library holds";
+              statusEl.textContent = `Looking at ${step.what}…`;
+              const r = await registry.outline(i);
+              content = outlineText(r);
+              step.found = (r.talks || r.entries || r.books || r.conferences || []).length || null;
+              if (r.title && (i.conference || i.book)) step.what = i.conference ? `the talks of the ${r.title}` : `the contents of ${r.title}`;
+            } else if (tu.name === "read" && (tu.input.documents || tu.input.document)) {
+              statusEl.textContent = "Reading in full…";
+              const r = await registry.read(tu.input);
+              const names = r.docs.filter((d) => d.doc).map((d) => (d.doc.author ? `${d.doc.author}, ` : "") + `“${d.doc.title}”`);
+              step.what = `read in full: ${names.join("; ") || "nothing found"}`;
+              step.found = r.docs.reduce((n, d) => n + (d.out ? d.out.length : 0), 0);
+              statusEl.textContent = `Reading ${names.length === 1 ? names[0] : `${names.length} talks or chapters`} in full…`;
+              content = r.docs.map((d) => d.error ? `Document ${d.id}: ${d.error}.` : `=== Document ${d.id}: ${d.doc.label || d.doc.title}${d.doc.author_role ? ` (${d.doc.author_role})` : ""} ===\n` + d.out.map((p) => `[${p.n}] ${p.verses && p.verses.length ? `${p.verses[0].n} ` : ""}${p.plain || p.text}`).join("\n")).join("\n\n");
             } else if (tu.name === "read") {
               step.what = `read ${tu.input.reference || `passage [${tu.input.passage}] in context`}`;
               statusEl.textContent = `Reading ${tu.input.reference || `passage ${tu.input.passage}`}…`;
               const r = await registry.read(tu.input);
               step.found = r.out ? r.out.length : null;
-              content = r.error ? `Error: ${r.error}` : (r.title ? `${r.title}\n\n` : "") + r.out.map((p) => passageLine(p, 600)).join("\n\n");
+              content = r.error ? `Error: ${r.error}` : (r.title ? `${r.title}\n\n` : "") + r.out.map((p) => passageLine(p, 2400)).join("\n\n");
             } else if (tu.name === "original") {
               step.what = `the original of ${tu.input.reference}`;
               statusEl.textContent = `Reading the Hebrew or Greek of ${tu.input.reference}…`;
@@ -1186,7 +1241,7 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
               content = note ? "Shown to him under the answer as a proposal, with Save and Dismiss. It is not saved unless he taps Save, so do not say that it has been." : "Error: give the note to propose.";
             } else content = `Unknown tool ${tu.name}`;
           } catch (err) { logged(`ask.tool ${tu.name}`, err); content = `Error: ${err.message}`; }
-          const cap = tu.name === "find_all" || tu.name === "find_all_verses" ? 170000 : 60000;
+          const cap = tu.name === "find_all" || tu.name === "find_all_verses" || tu.name === "read" ? 240000 : 60000;
           if (content.length > cap) content = content.slice(0, cap) + "\n…(truncated; ask for one volume at a time to see the rest)";
           results.push({ type: "tool_result", tool_use_id: tu.id, content });
           findings.refresh();
@@ -1204,7 +1259,7 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
         const newest = results.filter((b) => b.type === "tool_result").pop();
         if (newest) newest.cache_control = { type: "ephemeral" };
         messages.push({ role: "user", content: results });
-        statusEl.textContent = `${registry.list.length} passages so far. Claude is thinking…`;
+        statusEl.textContent = `${calls} ${calls === 1 ? "step" : "steps"} so far. Claude is thinking…`;
       }
       // The loop can end on a turn that only asked for tools, or one with no
       // words in it; then one more request, with tools off, so the reply always
@@ -1291,7 +1346,7 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
     }
     refresh() { this.draw(); }
     setCited(nums) {
-      this.cited = nums;
+      this.cited = nums; this.done = true;
       this.draw();
     }
     inDeck(p) { return !!window.Deck?.has(p.doc_id, p.pid); }
@@ -1312,7 +1367,7 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
     }
     order() {
       const cited = this.cited.map((n) => this.passages.find((p) => p.n === n)).filter(Boolean);
-      const rest = this.passages.filter((p) => !this.cited.includes(p.n));
+      const rest = this.passages.filter((p) => !this.cited.includes(p.n) && !p.quiet);
       return { cited, rest };
     }
     draw() {
@@ -1330,7 +1385,7 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
         for (const p of show) root.append(this.card(p, false));
         if (show.length < rest.length) root.append(el("button", { type: "button", class: "more", text: `Show all ${rest.length}`, onclick: () => { this.showAll = true; this.draw(); } }));
       }
-      if (!this.passages.length) root.append(el("div", { class: "empty", text: "Nothing in the library matched. Try other words, or name a book or a speaker." }));
+      if (!cited.length && !rest.length) root.append(el("div", { class: "empty", text: this.done ? "The answer quotes no passage from the library." : "The passages Claude finds and quotes will be listed here." }));
     }
     bar() {
       const mine = this.passages.filter((p) => this.inDeck(p));
@@ -1342,7 +1397,8 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
         el("button", { type: "button", class: "text-btn", text: "Present", disabled: !n, onclick: () => this.present(mine) }),
         el("button", { type: "button", class: "text-btn", text: n ? "Clear" : "Add all", onclick: () => {
           if (n) { for (const p of mine) window.Deck.remove(p.doc_id, p.pid); return; }
-          const list = this.passages.slice(0, 40);
+          const shown = this.order(); // what is on the screen: the cited ones first; not every paragraph of a talk read through
+          const list = [...shown.cited, ...shown.rest].slice(0, 40);
           for (const p of list) if (!this.inDeck(p)) window.Deck?.addPassage(this.forDeck(p));
           if (this.passages.length > list.length) GL().toast(`The first ${list.length} are on the deck; tick any others you want.`);
           if (GL().wide) window.Deck?.showBoard();
@@ -1417,9 +1473,9 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
   // How long to wait: a whole answer that does not stream, or a stream that
   // goes quiet (it sends pings while it thinks, so silence means it is stuck).
   const CALL_TIMEOUT_MS = 60000;
-  const STALL_TIMEOUT_MS = 90000;
+  const STALL_TIMEOUT_MS = 300000; // five minutes without a byte: a long question thinks for a long while between words
   function timeoutError() {
-    const e = new Error("Claude did not answer in time; try again.");
+    const e = new Error("Nothing came back from Claude for five minutes, so the app stopped waiting. Your question is kept; ask it again.");
     e.name = "TimeoutError";
     return e;
   }

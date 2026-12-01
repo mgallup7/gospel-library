@@ -93,13 +93,31 @@ class LibraryViewController: CAPBridgeViewController {
     // been up, the web view was left pushed in from the top and bottom by the safe area (bars of
     // the background showed, and taps no longer landed where the page drew). So the scroll view
     // is held to no insets of its own, and put back in place once the keyboard is gone.
+    //
+    // (Dec 1) With a hardware keyboard, the floating keyboard or dictation, what "shows" is only a
+    // small bar at the foot of the screen. The system still pushed the page up to clear it and
+    // left it there while the field had focus: the rail slid under the clock and a white band
+    // showed at the bottom. A bar that covers less than a keyboard would is not treated as a
+    // keyboard: the page is put back at once and held in place while he types.
     private var keyboardUp = false
+    private var offsetWatch: NSKeyValueObservation?
+    private var dressed = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
         let center = NotificationCenter.default
-        center.addObserver(self, selector: #selector(keyboardCame), name: UIResponder.keyboardWillShowNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardCame(_:)), name: UIResponder.keyboardWillShowNotification, object: nil)
+        center.addObserver(self, selector: #selector(keyboardCame(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardWent), name: UIResponder.keyboardDidHideNotification, object: nil)
+    }
+
+    /// How much of this view a keyboard frame (in screen coordinates) covers, in points.
+    private func covered(by note: Notification) -> CGFloat {
+        guard let end = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue,
+              let window = view.window else { return 0 }
+        let mine = view.convert(view.bounds, to: window.screen.coordinateSpace)
+        let overlap = mine.intersection(end)
+        return overlap.isNull ? 0 : overlap.height
     }
 
     override func viewDidLayoutSubviews() {
@@ -112,7 +130,19 @@ class LibraryViewController: CAPBridgeViewController {
         if !keyboardUp { keepEdgeToEdge(settle: false) }
     }
 
-    @objc private func keyboardCame() { keyboardUp = true }
+    @objc private func keyboardCame(_ note: Notification) {
+        // under 160 points it is a shortcut bar or a floating keyboard, not a keyboard over the page
+        let real = covered(by: note) >= 160
+        keyboardUp = real
+        guard !real else { return }
+        keepEdgeToEdge(settle: true)
+        for wait in [0.05, 0.3, 0.9] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                guard let self = self, !self.keyboardUp else { return }
+                self.keepEdgeToEdge(settle: true)
+            }
+        }
+    }
 
     @objc private func keyboardWent() {
         keyboardUp = false
@@ -128,6 +158,27 @@ class LibraryViewController: CAPBridgeViewController {
     private func keepEdgeToEdge(settle: Bool) {
         guard let web = webView else { return }
         let scroll = web.scrollView
+        if !dressed {
+            dressed = true
+            // whatever shows behind the page for a moment is the page's own colour, not white
+            let paper = UIColor { $0.userInterfaceStyle == .dark ? UIColor(red: 0.082, green: 0.090, blue: 0.102, alpha: 1) : UIColor(red: 0.957, green: 0.953, blue: 0.937, alpha: 1) }
+            web.isOpaque = false
+            web.backgroundColor = paper
+            scroll.backgroundColor = paper
+            view.backgroundColor = paper
+            // with no keyboard over the page, the page does not move: anything that scrolls the
+            // web view out of place (focus in a field, a shortcut bar) is undone as it happens
+            offsetWatch = scroll.observe(\.contentOffset, options: [.new]) { [weak self] sc, _ in
+                guard let self = self, !self.keyboardUp else { return }
+                // only where the page itself does not scroll (the iPad's panes scroll inside it):
+                // a phone's page scrolls and bounces here, and that is left alone
+                let most = max(0, sc.contentSize.height - sc.bounds.height)
+                guard most < 1 else { return }
+                if abs(sc.contentOffset.y) > 0.5 || abs(sc.contentOffset.x) > 0.5 {
+                    sc.contentOffset = .zero
+                }
+            }
+        }
         if scroll.contentInsetAdjustmentBehavior != .never { scroll.contentInsetAdjustmentBehavior = .never }
         if scroll.contentInset != .zero { scroll.contentInset = .zero }
         guard settle else { return }

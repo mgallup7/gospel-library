@@ -1,6 +1,6 @@
 """Build a test library from a decrypted test slice (see .github/workflows/slice.yml).
 
-    python3 tests/tools/load_slice.py slice.sqlite out_dir
+    python3 tests/tools/load_slice.py slice.sqlite out_dir [--append]
 
 The slice holds whole rows of the real library for a few shelves. This writes
 out_dir/library.sqlite in the library's own schema, ready for
@@ -17,11 +17,11 @@ DOC = ["uri", "title", "subtitle", "author", "author_role", "kicker", "descripti
 BOOK = ["uri", "title", "content_type", "sort", "year", "month", "entry_count", "toc_json"]
 
 
-def main(slice_path: str, out_dir: str) -> None:
+def main(slice_path: str, out_dir: str, append: bool = False) -> None:
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     target = out / "library.sqlite"
-    if target.exists():
+    if target.exists() and not append:
         target.unlink()
     store = Store(target)
     c = store.conn
@@ -30,7 +30,8 @@ def main(slice_path: str, out_dir: str) -> None:
     src.executescript("CREATE INDEX IF NOT EXISTS paras_uri ON paras(uri, seq); CREATE INDEX IF NOT EXISTS notes_uri ON notes(uri);")
     coll, book = {}, {}
     for r in src.execute("SELECT * FROM collections ORDER BY sort"):
-        coll[r["slug"]] = c.execute("INSERT INTO collections(slug, title, kind, sort) VALUES (?,?,?,?)", tuple(r)).lastrowid
+        had = c.execute("SELECT id FROM collections WHERE slug = ?", (r["slug"],)).fetchone()
+        coll[r["slug"]] = had[0] if had else c.execute("INSERT INTO collections(slug, title, kind, sort) VALUES (?,?,?,?)", tuple(r)).lastrowid
     for r in src.execute("SELECT * FROM books"):
         book[r["uri"]] = c.execute(
             "INSERT INTO books(collection_id, %s) VALUES (%s)" % (", ".join(BOOK), ",".join("?" * (len(BOOK) + 1))),
@@ -56,4 +57,4 @@ def main(slice_path: str, out_dir: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1], sys.argv[2])
+    main(sys.argv[1], sys.argv[2], append="--append" in sys.argv[3:])

@@ -115,7 +115,9 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
   // an inventory of this library, which has no talks, and today's date at the top of the turn
   const sysOf = (b) => (b.system || []).map((x) => x.text).join("\n\n");
   check(/My standing instructions[^\n]*\n\nNo em dashes, and nothing that sounds written by an AI\./.test(sysOf(streamed[0] || {})), "Ask sends the standing instructions");
-  check(/On this device[\s\S]*Not on this device: general conference talks/.test(sysOf(streamed[0] || {})) && !/1971/.test(sysOf(streamed[0] || {})), "the inventory says the talks are not here");
+  // (a library with no talks says so; one that holds some names the span it holds and no other)
+  const inv = sysOf(streamed[0] || {});
+  check(/On this device[\s\S]*(Not on this device: general conference talks|[\d,]+ talks from \d+ conferences?, \w+ \d{4} to \w+ \d{4})/.test(inv) && !/1971/.test(inv), `the inventory says which talks are here, or that none are: ${(inv.match(/- general conference[^\n]*/i) || [""])[0].slice(0, 260)} / 1971:${/1971/.test(inv)}`);
   check(/^Today is \w+ \d+, \d{4}\.\n\nQuestion: What is faith\?/.test(streamed[0]?.messages?.[0]?.content || ""), `the date opens the turn: ${String(streamed[0]?.messages?.[0]?.content).slice(0, 60)}`);
   check(JSON.stringify(streamed[0]?.system) === JSON.stringify(final.system), "the system blocks stay the same through the turn");
 
@@ -169,13 +171,14 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
   // keeps the passages found, and puts the question back
   await page.fill(".ask-input", "STOP-TEST faith and hope");
   await page.click(".ask-go");
-  await page.waitForFunction(() => document.querySelector(".ask-go")?.textContent === "Stop" && /Claude is searching/.test(document.querySelector(".ask-log")?.textContent || ""), null, { timeout: 15000 }).catch(() => null);
+  await page.waitForFunction(() => document.querySelector(".ask-go")?.textContent === "Stop" && /Claude is (searching|reading the question)/.test(document.querySelector(".ask-log")?.textContent || ""), null, { timeout: 15000 }).catch(() => null);
   await page.waitForTimeout(300);
   await page.screenshot({ path: SHOTS + "ask-stop.png" });
   await page.click(".ask-go");
   await page.waitForFunction(() => /Stopped\./.test(document.querySelector(".ask-log")?.textContent || ""), null, { timeout: 5000 }).catch(() => null);
   const stopCard = await page.evaluate(() => { const c = [...document.querySelectorAll(".ask-card")].find((x) => /STOP-TEST/.test(x.textContent)); return c ? { status: c.querySelector(".ask-status")?.textContent || "", found: c.querySelectorAll(".finding").length } : null; });
-  check(!!stopCard && /^Stopped\. The \d+ passages found so far are kept\. Your question is back in the box\.$/.test(stopCard.status) && stopCard.found > 0, `Stop keeps the passages and says so: ${JSON.stringify(stopCard)}`);
+  // (nothing is searched before Claude asks for it now, so a question stopped at once has found nothing to keep)
+  check(!!stopCard && /^Stopped\.( The \d+ passages found so far are kept\.)? Your question is back in the box\.$/.test(stopCard.status), `Stop says so and gives the question back: ${JSON.stringify(stopCard)}`);
   check((await page.inputValue(".ask-input")) === "STOP-TEST faith and hope" && (await page.textContent(".ask-go")) === "Ask", "the question is back in the box and the button is Ask again");
 
   // a busy server: two more tries, then a plain line, and the question is kept

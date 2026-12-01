@@ -494,6 +494,10 @@ const methods = {
   async speakers({ q }) { need(); return speakers(q); },
   async browse({ collection }) { need(); return browse(collection); },
   async book({ uri, id }) { need(); return bookToc(uri, id); },
+  // What the library holds, by its own structure, for Claude's browse tool (ask.js): a question
+  // about "the latest conference" or "the apostles' talks" is answered by listing that
+  // conference's talks with each speaker's calling and reading them, not by searching for words.
+  async outline(params) { need(); return outline(params || {}); },
   // Every hymn by its number, for the number pad: the two hymnbooks never share a number
   // (1 to 341, and 1001 on), so the number alone names the hymn. Seven hymns are held without
   // their words (licensing); the pad says so before one is opened.
@@ -2005,6 +2009,54 @@ function browse(slug) {
   return { collection: slug, books: rows(`SELECT b.id, b.uri, b.title, b.year, b.month, b.entry_count, b.status, b.sort,
                                                    (SELECT COUNT(*) FROM documents d WHERE d.book_id=b.id) AS docs
                                               FROM books b JOIN collections c ON c.id=b.collection_id WHERE c.slug=? ORDER BY ${order}`, [slug]) };
+}
+
+const MONTHS = ["", "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+function outline({ conference = null, speaker = null, calling = null, year_from = null, year_to = null, book = null, shelf = null } = {}) {
+  const confs = () => rows(`SELECT b.id, b.title, b.year, b.month, (SELECT COUNT(*) FROM documents d WHERE d.book_id = b.id) AS talks
+                            FROM books b JOIN collections c ON c.id = b.collection_id
+                            WHERE c.slug = 'general-conference' AND b.year IS NOT NULL ORDER BY b.year DESC, b.month DESC`).filter((b) => b.talks > 0);
+  const talkCols = "d.id AS doc_id, d.title, d.author, d.author_role AS calling, d.session, d.year, d.month, d.word_count AS words, d.description AS summary";
+  if (conference !== null && conference !== undefined && String(conference).trim()) {
+    const held = confs();
+    if (!held.length) return { error: "No general conference is on this device." };
+    const want = String(conference).trim().toLowerCase();
+    let b = null;
+    if (/^(latest|last|newest|most recent|this)$/.test(want)) b = held[0];
+    else if (/^(previous|the one before)$/.test(want)) b = held[1] || null;
+    else {
+      const y = (want.match(/\b(19|20)\d\d\b/) || [])[0];
+      const m = /\b(apr|04|-4\b)/.test(want) ? 4 : /\b(oct|10)\b/.test(want) ? 10 : null;
+      b = held.find((x) => (!y || x.year === Number(y)) && (!m || x.month === m) && (y || m)) || null;
+    }
+    if (!b) return { error: `No conference matches "${conference}". Held here: ${held.slice(0, 8).map((x) => `${MONTHS[x.month]} ${x.year}`).join(", ")}${held.length > 8 ? ", and earlier" : ""}.` };
+    const talks = rows(`SELECT ${talkCols} FROM documents d WHERE d.book_id = ? ORDER BY d.sort_key, d.id`, [b.id]);
+    return { kind: "conference", title: `${MONTHS[b.month]} ${b.year} general conference`, year: b.year, month: b.month, latest: b.id === held[0].id, talks };
+  }
+  if (speaker || calling) {
+    const where = ["c.slug = 'general-conference'"], args = [];
+    if (speaker) { where.push("d.author LIKE ?"); args.push(`%${String(speaker).trim()}%`); }
+    if (calling) { where.push("d.author_role LIKE ?"); args.push(`%${String(calling).trim()}%`); }
+    if (Number(year_from)) { where.push("d.year >= ?"); args.push(Number(year_from)); }
+    if (Number(year_to)) { where.push("d.year <= ?"); args.push(Number(year_to)); }
+    const talks = rows(`SELECT ${talkCols} FROM documents d JOIN collections c ON c.id = d.collection_id WHERE ${where.join(" AND ")} ORDER BY d.year DESC, d.month DESC, d.sort_key LIMIT 300`, args);
+    return { kind: "talks", title: `Conference talks${speaker ? ` by ${speaker}` : ""}${calling ? ` (${calling})` : ""}`, talks };
+  }
+  if (book) {
+    const q = String(book).trim();
+    const b = row("SELECT b.id FROM books b WHERE b.uri = ?", [normalizeUri(q)]) || row("SELECT b.id FROM books b WHERE b.title LIKE ? ORDER BY length(b.title) LIMIT 1", [`%${q}%`]);
+    if (!b) return { error: `No book here has "${q}" in its title.` };
+    const t = bookToc(null, b.id);
+    return { kind: "book", title: t.title, entries: (t.nodes || []).slice(0, 500).map((n) => ({ doc_id: n.doc_id || null, title: n.title, section: n.kind === "section", note: n.subtitle || "" })) };
+  }
+  if (shelf) {
+    const q = String(shelf).trim().toLowerCase();
+    const c = rows("SELECT slug, title FROM collections").find((x) => x.slug === q || x.slug.includes(q) || String(x.title).toLowerCase().includes(q));
+    if (!c) return { error: `No shelf here is called "${shelf}".` };
+    return { kind: "shelf", title: c.title, books: browse(c.slug).books.filter((b) => b.docs > 0).slice(0, 400).map((b) => ({ title: b.title, pages: b.docs, year: b.year || null, month: b.month || null })) };
+  }
+  return { kind: "library", shelves: rows("SELECT c.slug, c.title, COUNT(d.id) AS pages FROM collections c LEFT JOIN documents d ON d.collection_id = c.id GROUP BY c.id ORDER BY c.sort").filter((c) => c.pages > 0),
+    conferences: confs().slice(0, 12).map((b) => ({ title: `${MONTHS[b.month]} ${b.year}`, talks: b.talks })) };
 }
 
 function bookToc(uri, id) {
