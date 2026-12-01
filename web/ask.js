@@ -1474,8 +1474,8 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
   // goes quiet (it sends pings while it thinks, so silence means it is stuck).
   const CALL_TIMEOUT_MS = 60000;
   const STALL_TIMEOUT_MS = 300000; // five minutes without a byte: a long question thinks for a long while between words
-  function timeoutError() {
-    const e = new Error("Nothing came back from Claude for five minutes, so the app stopped waiting. Your question is kept; ask it again.");
+  function timeoutError(long = true) {
+    const e = new Error("Nothing came back from Claude for " + (long ? "five minutes" : "a minute") + ", so the app stopped waiting. Your question is kept; ask it again.");
     e.name = "TimeoutError";
     return e;
   }
@@ -1516,7 +1516,7 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
           onThinking: (t) => { delivered = true; onThinking && onThinking(t); } });
       } catch (err) {
         if (stopped) throw stopError();
-        if (timedOut) throw timeoutError();
+        if (timedOut) throw timeoutError(stream);
         // a try that already put words on the page is not run again over them
         if (!(tries < retries && err.retryable && !delivered)) throw err;
       } finally {

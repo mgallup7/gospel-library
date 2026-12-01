@@ -85,7 +85,7 @@ test("a call that never answers times out with a plain error", async () => {
   const { Ask } = load(never);
   await assert.rejects(Ask.complete({ model: "m", messages: [], max_tokens: 10, stream: false }), (err) => {
     assert.equal(err.name, "TimeoutError");
-    assert.equal(err.message, "Claude did not answer in time; try again.");
+    assert.equal(err.message, "Nothing came back from Claude for a minute, so the app stopped waiting. Your question is kept; ask it again.");
     return true;
   });
 });
