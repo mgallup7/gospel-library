@@ -10,6 +10,12 @@ on:
       collections:
         description: "Shelves to cut, by slug, with commas"
         default: "scriptures,study-helps"
+      since_year:
+        description: "Only pages dated this year or later (for conference); empty for all"
+        default: ""
+      branch:
+        description: "The branch the sealed slice is left on"
+        default: "test-slice"
 
 env:
   GOSPEL_LIBRARY_DATA: ${{ github.workspace }}/data
@@ -40,6 +46,7 @@ jobs:
       - name: Cut the slice
         env:
           SLICE: ${{ inputs.collections }}
+          SINCE: ${{ inputs.since_year }}
         run: |
           python3 - <<'PY'
           import os, sqlite3
@@ -49,6 +56,7 @@ jobs:
           import re
           want = [w.strip() for w in (os.environ.get("SLICE") or "scriptures,study-helps").split(",") if re.fullmatch(r"[a-z0-9-]+", w.strip())]
           marks = ",".join("?" * len(want))
+          since = "AND d.year >= %d" % int(os.environ["SINCE"]) if (os.environ.get("SINCE") or "").strip().isdigit() else ""
           # whole rows, so the test library is the real one in small: only the row ids are left behind
           DOC = ["uri", "title", "subtitle", "author", "author_role", "kicker", "description", "date", "year", "month", "session", "section_path",
                  "volume", "book_slug", "book_name", "chapter", "content_type", "sort_key", "word_count", "body_html", "content_hash", "fetched_at", "first_seen"]
@@ -67,7 +75,7 @@ jobs:
               out.execute("INSERT INTO books VALUES (%s)" % ",".join("?" * (len(BOOK) + 1)), tuple(b))
           rows = src.execute("""SELECT d.id, d.par_first, d.par_last, c.slug, b.uri AS book_uri, %s
                                 FROM documents d JOIN collections c ON c.id = d.collection_id LEFT JOIN books b ON b.id = d.book_id
-                                WHERE c.slug IN (%s)""" % (", ".join("d." + k for k in DOC), marks), want).fetchall()
+                                WHERE c.slug IN (%s) %s""" % (", ".join("d." + k for k in DOC), marks, since), want).fetchall()
           for r in rows:
               out.execute("INSERT INTO docs VALUES (%s)" % ",".join("?" * (len(DOC) + 2)), (r["slug"], r["book_uri"], *[r[k] for k in DOC]))
               n[r["slug"]] += 1
@@ -103,7 +111,8 @@ jobs:
           openssl pkeyutl -encrypt -pubin -inkey pub.pem -in k -out k.enc -pkeyopt rsa_padding_mode:oaep
           ls -la slice.enc k.enc
           mkdir out && mv slice.enc k.enc out/ && cd out
-          git init -q -b test-slice
+          BR="${{ inputs.branch }}"; case "$BR" in test-slice|test-slice-[a-z0-9-]*) ;; *) echo "The branch must be test-slice or begin with test-slice-"; exit 1;; esac
+          git init -q -b "$BR"
           git config user.name "github-actions" && git config user.email "actions@users.noreply.github.com"
           git add slice.enc k.enc && git commit -q -m "A sealed slice of the library, for the app's tests"
-          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" test-slice
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$BR"
