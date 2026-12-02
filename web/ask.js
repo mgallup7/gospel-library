@@ -291,6 +291,7 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
   let stopper = null;  // the AbortController of the answer being written; Stop aborts it
   function setBusy(ctl) {
     busy = !!ctl; stopper = ctl || null;
+    try { window.GL?.keepAwake?.(busy); } catch (_) {} // a long answer: the screen stays on, so the connection is not cut by the lock
     for (const b of document.querySelectorAll(".ask-go")) { b.textContent = busy ? "Stop" : b.dataset.label || "Ask"; b.classList.toggle("stop", busy); }
   }
   let lastPassages = []; // passages shown with the latest answer
@@ -763,7 +764,7 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
     if (st === 402 || /credit balance|billing/i.test(m)) return "The Claude account has no credit. Add a payment method at console.anthropic.com.";
     if (st === 529 || st >= 500 || err?.retryable) return "Claude is busy right now. Your question is kept; try again in a minute.";
     if (err?.name === "TimeoutError") return m;
-    if (/Failed to fetch|NetworkError|load failed/i.test(m)) return "Could not reach Claude. Check the connection.";
+    if (/Failed to fetch|NetworkError|load failed|connection was lost/i.test(m)) return "The connection to Claude dropped and did not come back. Your question is kept; ask it again when the connection is steady.";
     return `Something went wrong: ${m}`;
   }
 
@@ -1123,7 +1124,23 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
     let tools = web ? [...TOOLS, WEB_TOOL] : TOOLS;
     let notesRead = false;
     const system = await systemFor(mode, "", { web });
-    const ask = (tool_choice) => {
+    // One step of a long answer is one call. A connection that drops in the middle of a step (a
+    // phone changing networks, the app put aside for a moment) loses only that step: everything
+    // read so far is still in `messages`, so the same step is asked again, up to three times.
+    const dropped = (err) => !err?.status && err?.name !== "StopError" && err?.name !== "TimeoutError" && /Failed to fetch|NetworkError|load failed|network connection was lost|network error/i.test(String(err?.message || err));
+    const ask = async (tool_choice) => {
+      for (let again = 0; ; again++) {
+        try { return await askOnce(tool_choice); }
+        catch (err) {
+          if (!dropped(err) || again >= DROP_WAITS.length) throw err;
+          statusEl.textContent = `The connection dropped. Picking up from the last step (${again + 1} of ${DROP_WAITS.length})…`;
+          answerEl.innerHTML = markdown(written, registry.list, registry.own, registry.webText);
+          await pause(DROP_WAITS[again], signal);
+          await backInView(signal);
+        }
+      }
+    };
+    const askOnce = (tool_choice) => {
       let buffer = "", pending = false, thought = "";
       const flush = () => { pending = false; answerEl.innerHTML = markdown(written + buffer, registry.list, registry.own, registry.webText); };
       return complete({
@@ -1490,6 +1507,20 @@ Rules for queries: 3 to 7 of them. Use distinctive words, not stop words. Put ex
   }
   // An overloaded or failing server (529, any 5xx) is tried twice more, after these waits.
   const RETRY_WAITS = [1500, 4000];
+  // A dropped connection is given longer: a phone takes a few seconds to find its network again.
+  const DROP_WAITS = [2000, 5000, 10000];
+  // Waits until the app is on screen and online again (two minutes at most), so a try is not
+  // spent while the phone is still locked.
+  function backInView(signal) {
+    const ok = () => document.visibilityState === "visible" && navigator.onLine !== false;
+    if (ok()) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const done = (f) => { clearTimeout(t); clearInterval(i); f(); };
+      const t = setTimeout(() => done(resolve), 120000);
+      const i = setInterval(() => { if (ok()) done(resolve); }, 500);
+      signal?.addEventListener("abort", () => done(() => reject(stopError())), { once: true });
+    });
+  }
 
   // signal: the caller's Stop. retries: how many more tries a busy server gets. onRetry(n): told before each.
   async function complete({ model, system, messages, max_tokens, stream, onDelta, onThinking, onServerTool = null, tools, tool_choice, thinking, signal = null, retries = RETRY_WAITS.length, onRetry = null }) {

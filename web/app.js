@@ -1914,7 +1914,8 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     document.addEventListener("visibilitychange", () => { if (want && document.visibilityState === "visible") { native(true); take(); } });
     return { set, get on() { return want; } };
   })();
-  function syncAwake() { try { Awake.set(hymnOpen()); } catch (_) {} } // (may be asked before the reader exists)
+  let awakeHeld = false; // ask.js holds the screen while Claude works: a locked phone drops the connection
+  function syncAwake() { try { Awake.set(awakeHeld || hymnOpen()); } catch (_) {} } // (may be asked before the reader exists)
   // a touch on the hymn starts the twenty minutes again, and takes the screen back after they ran out
   for (const ev of ["pointerdown", "scroll"]) window.addEventListener(ev, syncAwake, { passive: true, capture: true });
 
@@ -5143,6 +5144,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     get windows() { return Windows.multiple; },
     engineRole: () => role, // holder | asker | undecided: which window has the library open (tests read it)
     ask: askQuestion,
+    keepAwake: (on) => { awakeHeld = !!on; syncAwake(); }, // ask.js: a long answer is not lost to the screen locking
     resize, // touch.js: two fingers step the text size
     step: (dir) => { const d = currentDoc; if (!d || state.docId !== d.id) return; const to = dir > 0 ? d.next : d.prev; if (to) stepChapter(to); }, // touch.js: a flick turns the chapter
     api, el, esc, say, store, sanitize, openDoc, followLink, startPresentingUnits, toast, panel, search: searchFor, openSheet, hideSheet: hideNote, closeSheet, openSettings,

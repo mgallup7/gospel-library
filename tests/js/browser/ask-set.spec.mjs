@@ -25,6 +25,9 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     const stream = (events) => route.fulfill({ status: 200, headers: { ...cors, "content-type": "text/event-stream" }, body: sse(events) });
     const results = (body.messages || []).flatMap((m) => (Array.isArray(m.content) ? m.content : [])).filter((b) => b.type === "tool_result").map((b) => String(b.content));
     if (!seen.first) seen.first = body;
+    // once, part-way through the reading, the connection is cut: that step should be asked again
+    // and the answer still come (Dec 1: one drop on a phone threw away every talk already read)
+    if (results.length === 2 && !seen.dropped) { seen.dropped = true; return route.abort("connectionreset"); }
     if (!results.length) return stream(tool("browse", { conference: "latest" }));
     if (results.length === 1) {
       seen.listing = results[0];
@@ -49,6 +52,7 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
   await page.fill(".ask-input", "Looking at just this latest conference can you look at the first presidency and apostles talks only and find common themes, exact common items, etc.");
   await page.click(".ask-go");
   const answered = await page.waitForFunction(() => /October 2026 conference/.test(document.querySelector(".ask-card .ask-a")?.textContent || ""), null, { timeout: 90000 }).catch(() => null);
+  check(seen.dropped === true, "the test should have cut the connection once");
   check(!!answered, `the answer should come: ${(await page.textContent(".ask-card").catch(() => "")).replace(/\s+/g, " ").slice(0, 200)}`);
   // what Claude was sent to begin with: the question, no passages from a search of its words, and the browse tool
   const firstUser = [...(seen.first?.messages || [])].reverse().find((m) => m.role === "user");
