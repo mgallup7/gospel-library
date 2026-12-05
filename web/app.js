@@ -2081,7 +2081,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     refreshTrailButtons();
     focusParagraph(state.pid, { scroll });
     // a page with no verse to aim at starts at its top, and is held there the same way
-    if (scroll && !readerPane.querySelector(".doc .is-target")) holdPlace(() => 0, { ms: 900 });
+    if (scroll && !readerPane.querySelector(".doc .is-target")) holdPlace(() => 0);
     // on a phone the page replaces the list, so the way back is what a keyboard or VoiceOver user meets first
     if (!wide() && doPush && !replace) { const back = readerPane.querySelector(".trail-back"); if (back) try { back.focus({ preventScroll: true }); } catch (_) {} }
     const verse = currentDoc.collection === "scriptures" && /^p\d+$/.test(state.pid || "") ? Number(state.pid.slice(1)) : null;
@@ -3876,7 +3876,14 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   // the page has moved from it, until he touches the screen. aim() gives the offset wanted for
   // the reader's scroller (the pane on an iPad, the window on a phone), or null for none.
   const readerScrolls = () => { try { return /auto|scroll/.test(getComputedStyle(readerPane).overflowY) && !readerPane.hidden; } catch (_) { return wide(); } };
-  function holdPlace(aim, { ms = 1400 } = {}) {
+  // How long it is held depends on whether a finger was just moving the page. After a drag the
+  // system may still be carrying it (up to a second or two), so the place is held for that long;
+  // with no drag there is nothing to outlast, and a short hold covers the page settling. (A long
+  // hold everywhere would also fight anything else that scrolls the page by itself.)
+  let lastDrag = 0;
+  window.addEventListener("touchmove", () => { lastDrag = Date.now(); }, { capture: true, passive: true });
+  function releasePlace() { placing++; placingUntil = 0; }
+  function holdPlace(aim, { ms = Date.now() - lastDrag < 3000 ? 1600 : 450 } = {}) {
     const mine = ++placing;
     placingUntil = Date.now() + ms;
     const set = () => {
@@ -3900,7 +3907,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     for (const ev of ["touchstart", "wheel", "keydown", "mousedown"]) window.addEventListener(ev, stop, { capture: true, passive: true });
     set();
     requestAnimationFrame(() => { set(); requestAnimationFrame(set); });
-    for (const t of [60, 150, 300, 500, 800, 1100, ms - 20]) setTimeout(set, t);
+    for (const t of [60, 150, 300, 500, 800, 1100, 1400, ms - 20]) if (t < ms) setTimeout(set, t);
     try { document.fonts?.ready?.then(set); } catch (_) {}
     try { const body = $(".doc", readerPane); if (body && window.ResizeObserver) { ro = new ResizeObserver(set); ro.observe(body); } } catch (_) {}
     setTimeout(() => { if (mine === placing) placingUntil = 0; done(); }, ms);
@@ -5223,6 +5230,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     get windows() { return Windows.multiple; },
     engineRole: () => role, // holder | asker | undecided: which window has the library open (tests read it)
     ask: askQuestion,
+    releasePlace, // beside.js: it places the page itself (Swap, keeping the reader's verse)
     keepAwake: (on) => { awakeHeld = !!on; syncAwake(); }, // ask.js: a long answer is not lost to the screen locking
     resize, // touch.js: two fingers step the text size
     step: (dir) => { const d = currentDoc; if (!d || state.docId !== d.id) return; const to = dir > 0 ? d.next : d.prev; if (to) stepChapter(to); }, // touch.js: a flick turns the chapter

@@ -553,7 +553,7 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     if (!at || !at.pid) return () => {};
     return () => requestAnimationFrame(() => {
       const t = body.isConnected ? body.querySelector(`#${CSS.escape(at.pid)}`) : null;
-      if (t) reader.scrollTop += t.getBoundingClientRect().top - reader.getBoundingClientRect().top - (reader.querySelector(":scope > .reader-bar")?.offsetHeight || 0) - at.off;
+      GL.releasePlace?.(); if (t) reader.scrollTop += t.getBoundingClientRect().top - reader.getBoundingClientRect().top - (reader.querySelector(":scope > .reader-bar")?.offsetHeight || 0) - at.off;
     });
   }
   function mount() {
@@ -683,7 +683,7 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
     const body = reader.querySelector(".doc");
     const t = mine.pid && body ? body.querySelector(`#${CSS.escape(mine.pid)}`) : null;
-    if (t) reader.scrollTop += t.getBoundingClientRect().top - reader.getBoundingClientRect().top - (reader.querySelector(".reader-bar")?.offsetHeight || 0) - (mine.off || 0);
+    GL.releasePlace?.(); if (t) reader.scrollTop += t.getBoundingClientRect().top - reader.getBoundingClientRect().top - (reader.querySelector(".reader-bar")?.offsetHeight || 0) - (mine.off || 0);
     GL.say?.(`Swapped: ${nameOf(cur ? cur.doc : {})} is now beside`);
     try { bar.querySelector(".bs-swap")?.focus({ preventScroll: true }); } catch (_) {}
   }

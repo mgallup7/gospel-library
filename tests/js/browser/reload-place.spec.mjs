@@ -17,6 +17,7 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     await page.waitForSelector("#reader .doc .verse", { timeout: 10000 });
     // the verse nearest the top of what shows
     const topVerse = () => page.evaluate(() => { const bar = document.querySelector("#reader .reader-bar").getBoundingClientRect().bottom; const v = [...document.querySelectorAll("#reader .doc p.verse")].find((p) => p.getBoundingClientRect().bottom > bar + 4); return v ? v.id : null; });
+    await page.waitForTimeout(600); // a page just opened is held at its place for a moment; a script's scroll is not a finger's
     await page.evaluate(() => document.querySelector("#reader .doc #p37").scrollIntoView({ block: "start" }));
     await page.waitForTimeout(900); // the place is written a moment after the scroll comes to rest
     const was = await topVerse();
