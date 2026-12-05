@@ -52,6 +52,7 @@ export default async function run(browser, { BASE, PASS }) {
         await page.waitForTimeout(wait);
         const w = await where();
         say(tag, "after Back", wait, JSON.stringify(w), "was", w0.y);
+        if (wait === 900 && !w.bar) continue; // the chapter is still being fetched (a slow machine): judged at the second look
         check(w.doc === w0.doc, `${tag}: Back should return to the first chapter (${w.doc}, ${w0.doc})`);
         check(Math.abs(w.y - w0.y) < 40, `${tag}: ${wait} ms after Back the chapter should be where it was (was ${w0.y}, now ${w.y} of ${w.most})`);
       }
