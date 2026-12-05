@@ -506,6 +506,7 @@ main {
 .list-trail { display: flex; padding: 6px 8px 0; }
 @media (min-width: 760px) and (min-height: 500px) { body.pane-up .list-trail { display: none; } } /* the right pane's bar carries Back then */
 .trail-back { display: inline-flex; align-items: center; gap: 1px; flex: none; height: 36px; max-width: 42%; padding: 0 8px 0 2px; border-radius: var(--r-ctl); color: var(--accent); font-size: var(--ui-15); font-weight: 500; }
+.trail-back { min-width: 44px; } /* with its label folded away it is still a full target */
 .trail-back .chev { font-size: 26px; line-height: 1; margin-top: -3px; }
 .trail-back .lb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trail-back:active { background: var(--chrome-2); }

@@ -4446,14 +4446,18 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   // them up again. (Kept while the app is open; a reload starts clean.)
   const keptNotes = new Map(); // the address of a page -> { noteId, at }
   function keepNote(r) {
-    if (!r || !r.noteId) return;
-    keptNotes.set(location.href, { noteId: r.noteId, at: r.at });
+    // in a chase the note to come back to is the page's own, the first level: a deeper level's
+    // note belongs to another chapter (and its id could name a different note on this page)
+    const first = chase.length && chase[0].refs ? chase[0].refs : r;
+    if (!first || !first.noteId) return;
+    keptNotes.set(location.href, { noteId: first.noteId, at: first.at || 0, doc: currentDoc ? currentDoc.id : null });
     if (keptNotes.size > 12) keptNotes.delete(keptNotes.keys().next().value);
   }
   function resumeNote() {
     const k = keptNotes.get(location.href);
     if (!k) return;
     keptNotes.delete(location.href);
+    if (k.doc != null && (!currentDoc || currentDoc.id !== k.doc)) return;
     if (!currentDoc || !sheet.hidden || overlay || !(currentDoc.footnotes || []).some((x) => x.note_id === k.noteId)) return;
     const from = [...readerPane.querySelectorAll("a.study-note-ref, a[data-scroll-id]")].find((a) => (a.dataset.scrollId || (a.getAttribute("href") || "").split("#").pop()) === k.noteId) || null;
     showNote(k.noteId, from);
@@ -4680,7 +4684,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     if (res.kind === "book" || res.kind === "shelf") return [el("div", { class: "nm", text: res.title || it.label }), el("div", { class: "peek-row" }, [el("button", { type: "button", class: "primary", text: `Open ${res.title || it.label}`, onclick: () => { closeSheet(); openBook(res); } })])];
     const same = !!(r.doc && r.doc.id === res.doc_id && state.docId === res.doc_id);
     const open = async () => {
-      if (same && res.pid) { closeSheet(); focusParagraph(res.pid); return; }
+      // (a verse of the same chapter is a step too, so Back returns to the verse he left)
       keepNote(r); hideNote(); await openDoc(res.doc_id, res.pid); markListed(res);
     };
     if (res.pid && /^p\d+$/.test(res.pid)) {
@@ -4772,8 +4776,11 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
         // on another footnoted word of the page: that note takes this one's place, in one tap
         if (refs && currentDoc) {
           let best = null, near = 10;
-          for (const a of readerPane.querySelectorAll(".doc a.study-note-ref")) {
+          // only a word he can see: not one that has scrolled under the bar at the top
+          const barEnd = Math.max($(".reader-bar", readerPane)?.getBoundingClientRect().bottom || 0, 0);
+          for (const a of e.clientY <= barEnd ? [] : readerPane.querySelectorAll(".doc a.study-note-ref")) {
             for (const b of a.getClientRects()) {
+              if (b.bottom <= barEnd) continue;
               const dx = Math.max(b.left - e.clientX, 0, e.clientX - b.right), dy = Math.max(b.top - e.clientY, 0, e.clientY - b.bottom);
               const d = Math.hypot(dx, dy);
               if (d < near) { near = d; best = a; }
