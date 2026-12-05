@@ -514,7 +514,9 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   let poppingOverlay = false;  // a Back we asked for, to pop a marker: nothing to render on it
   function openOverlay(kind) {
     if (overlay) return;
-    rememberScroll(); leavingScroll = null;
+    // (while a place is still being set, the entry already holds the right one: a reading taken now could be a page not yet settled)
+    if (Date.now() >= placingUntil) rememberScroll();
+    leavingScroll = null;
     overlay = kind;
     history.pushState({ ...(history.state || {}), overlay: kind }, "", location.href);
   }
@@ -1436,7 +1438,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       box.scrollTop = onChip.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 24;
     }
     listPane.scrollTop = restore ? restore.list || 0 : 0;
-    if (restore) window.scrollTo(0, restore.win || 0);
+    if (restore && (wide() || readerPane.hidden)) window.scrollTo(0, restore.win || 0); // (on a phone with a page showing, the window is the page's: a list that finishes late does not move it)
     markActive();
   }
 
@@ -3891,7 +3893,8 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
         if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
       }
     };
-    const stop = () => { if (mine === placing) { placing++; placingUntil = 0; } done(); };
+    // his own touch on the page ends it (a touch inside a pop-up over the page does not)
+    const stop = (e) => { if (e?.target?.closest?.("#sheet, .toast")) return; if (mine === placing) { placing++; placingUntil = 0; } done(); };
     let ro = null;
     const done = () => { try { ro?.disconnect(); } catch (_) {} for (const ev of ["touchstart", "wheel", "keydown", "mousedown"]) window.removeEventListener(ev, stop, true); };
     for (const ev of ["touchstart", "wheel", "keydown", "mousedown"]) window.addEventListener(ev, stop, { capture: true, passive: true });
