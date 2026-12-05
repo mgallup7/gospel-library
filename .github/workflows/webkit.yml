@@ -1,0 +1,62 @@
+name: WebKit check
+
+# The browser tests, run in WebKit (the engine of the iPad and iPhone apps) against the published
+# library, with the web files of whichever branch this is run on. It exists because a page can pass
+# every test in Chromium and still behave differently on the devices. It prints numbers and test
+# names only: no page text, no screenshots.
+
+on:
+  workflow_dispatch:
+    inputs:
+      specs:
+        description: "Tests to run (names, space-separated)"
+        required: true
+        default: "footnote-place"
+
+permissions:
+  contents: read
+
+jobs:
+  webkit:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: WebKit
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw"
+          npm init -y >/dev/null
+          npm install --no-audit --no-fund playwright@1.63.0
+          npx playwright install webkit
+      - name: The app from this branch, the library from the published site
+        run: |
+          set -euo pipefail
+          site="$RUNNER_TEMP/site"; live="https://mgallup7.github.io/gospel-library"
+          mkdir -p "$site/data" "$site/model" "$site/vendor/ort"
+          cp -R web/. "$site/"
+          curl -fsSL "$live/data/manifest.json" -o "$site/data/manifest.json"
+          python3 - "$site/data/manifest.json" > "$RUNNER_TEMP/files.txt" <<'PY'
+          import json, sys
+          m = json.load(open(sys.argv[1]))
+          names = [m.get("file")] + [(m.get(k) or {}).get("file") for k in ("books", "skills")] + [d.get("file") for d in m.get("deltas") or []]
+          print("\n".join(n for n in names if n))
+          PY
+          while read -r f; do curl -fsSL "$live/data/$f" -o "$site/data/$f"; done < "$RUNNER_TEMP/files.txt"
+          for f in model/vocab.txt model/model_quantized.onnx vendor/ort/ort.wasm.min.mjs vendor/ort/ort-wasm-simd-threaded.mjs vendor/ort/ort-wasm-simd-threaded.wasm; do
+            curl -fsSL "$live/$f" -o "$site/$f" || echo "not fetched: $f"
+          done
+          du -sh "$site/data"
+      - name: Run
+        env:
+          GOSPEL_TEST_PASS: ${{ secrets.LIBRARY_PASSPHRASE }}
+          GOSPEL_BROWSER: webkit
+          GOSPEL_VERBOSE: "1"
+          SPECS: ${{ inputs.specs }}
+        run: |
+          cd "$RUNNER_TEMP/site" && (python3 -m http.server 8790 >/dev/null 2>&1 &)
+          sleep 2
+          cd "$GITHUB_WORKSPACE"
+          PLAYWRIGHT="$RUNNER_TEMP/pw/node_modules/playwright/index.mjs" GOSPEL_TEST_URL=http://127.0.0.1:8790/ node tests/js/browser/run.mjs $SPECS

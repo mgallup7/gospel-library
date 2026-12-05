@@ -17,7 +17,11 @@ const PASS = process.env.GOSPEL_TEST_PASS || "correct horse battery staple test"
 const SHOTS = path.join(here, "shots") + "/";
 fs.mkdirSync(SHOTS, { recursive: true });
 const pw = process.env.PLAYWRIGHT ? pathToFileURL(process.env.PLAYWRIGHT).href : "playwright";
-const { chromium } = await import(pw);
+const engines = await import(pw);
+// GOSPEL_BROWSER=webkit runs the same tests in Safari's engine (the WebKit job on GitHub does):
+// the iPad and iPhone apps are WebKit, and it scrolls and lays out differently from Chromium
+const engineName = process.env.GOSPEL_BROWSER || "chromium";
+const chromium = engines[engineName];
 
 const wanted = process.argv.slice(2);
 const specs = fs.readdirSync(here).filter((f) => f.endsWith(".spec.mjs") && (!wanted.length || wanted.some((w) => f.includes(w)))).sort();
