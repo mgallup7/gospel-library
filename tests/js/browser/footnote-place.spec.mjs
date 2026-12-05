@@ -24,7 +24,8 @@ export default async function run(browser, { BASE, PASS }) {
     });
     // [the verse to start from, the footnote, which reference in it (0 = the first), by which Back]
     for (const [ref, note, chip, how] of [["Alma 32:13", "note13_b", 1, "system"], ["Alma 32:41", "note41_a", 0, "button"], ["Alma 32:13", "note13_b", 2, "button"]]) {
-      await page.goto(BASE); await page.waitForSelector("#homeBody .shelf-grid", { timeout: 60000 });
+      // (no reload between cases: starting the library again is slow in WebKit and is not what is tested)
+      if (await page.evaluate(() => !document.querySelector("#sheet").hidden)) { await page.evaluate(() => document.querySelector("#sheet .close")?.click()); await page.waitForTimeout(600); }
       if (!(await page.isVisible("#q"))) await tap(page.locator("#searchTab"));
       await page.fill("#q", ref); await page.press("#q", "Enter");
       await page.waitForSelector("#reader .doc .verse", { timeout: 30000 }); await page.waitForTimeout(1200);
