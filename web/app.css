@@ -562,7 +562,11 @@ main {
 .doc table { border-collapse: collapse; width: 100%; font-family: var(--sans); font-size: .85em; margin: 1em 0; }
 .doc td, .doc th { border: 1px solid var(--rule); padding: 6px 8px; vertical-align: top; text-align: left; }
 /* the verse you arrived at: a rule in the margin, not a pale yellow that reads as a yellow highlight */
-.doc .is-target { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 55%, transparent); padding-left: 12px; margin-left: -12px; border-radius: 0; }
+.doc .is-target { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 75%, transparent); padding-left: 12px; margin-left: -12px; border-radius: 0; }
+/* ...and for the first two seconds a wash he cannot miss, so the eye finds the verse at once */
+.doc .is-target.arrived { animation: arrived 2.4s ease-out both; }
+@keyframes arrived { 0%, 55% { background-color: color-mix(in srgb, var(--accent) 16%, transparent); } 100% { background-color: transparent; } }
+@media (prefers-reduced-motion: reduce) { .doc .is-target.arrived { animation: none; background-color: color-mix(in srgb, var(--accent) 16%, transparent); } }
 .doc a:not(.study-note-ref) { color: var(--accent); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent); text-underline-offset: 2px; }
 /* The printed page: the Church marks where each page of the printed book begins, and the number
    shows there, small, so a passage can be found in the physical copy (Preach My Gospel, the

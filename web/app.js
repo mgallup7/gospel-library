@@ -470,7 +470,8 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   // address; the place on the page is written into the entry as the page is hidden, and which of
   // the page and the board was showing beside the Deck when the switch changes (refreshSwitches),
   // and the start reads them back.
-  const keepPlace = () => { if (!state.ready || history.state?.overlay || switching) return; const was = leavingScroll; rememberScroll(); leavingScroll = was; };
+  let placing = 0, placingUntil = 0; // holdPlace: a place being set is not read back as the place he chose
+  const keepPlace = () => { if (!state.ready || history.state?.overlay || switching || Date.now() < placingUntil) return; const was = leavingScroll; rememberScroll(); leavingScroll = was; };
   window.addEventListener("pagehide", keepPlace);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") keepPlace(); });
   // (a browser may not keep what is written while the page is going away, so the place is also
@@ -777,6 +778,8 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       listPane.scrollTop = restore.list || 0;
       readerPane.scrollTop = restore.reader || 0;
       window.scrollTo(0, restore.win || 0);
+      // with a page showing, its place is held until the page has settled (holdPlace)
+      if ((state.docId || state.studyId) && !readerPane.hidden) holdPlace(() => (readerScrolls() ? restore.reader || 0 : restore.win || 0));
     }
     nameEntry();
     refreshTrailButtons();
@@ -2075,6 +2078,8 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     nameEntry(); // the page's title, or Ask or the Deck when the page rides beside one
     refreshTrailButtons();
     focusParagraph(state.pid, { scroll });
+    // a page with no verse to aim at starts at its top, and is held there the same way
+    if (scroll && !readerPane.querySelector(".doc .is-target")) holdPlace(() => 0, { ms: 900 });
     // on a phone the page replaces the list, so the way back is what a keyboard or VoiceOver user meets first
     if (!wide() && doPush && !replace) { const back = readerPane.querySelector(".trail-back"); if (back) try { back.focus({ preventScroll: true }); } catch (_) {} }
     const verse = currentDoc.collection === "scriptures" && /^p\d+$/.test(state.pid || "") ? Number(state.pid.slice(1)) : null;
@@ -2143,6 +2148,11 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     readerPane.replaceChildren(...[bar, twinLine, body, nav, foot, hymnFoot].filter(Boolean));
     setTimeout(syncAwake, 0); // once this page is the one showing
     readerPane.classList.remove("has-study");
+    // A finger's flick may still be carrying the old page along. On the iPad and iPhone that
+    // motion belongs to the system, which would go on to put the NEW page where the old one was
+    // heading: the foot of a shorter chapter. Taking the pane's scrolling away for an instant
+    // stops it; the place is then set, and held, by holdPlace.
+    try { readerPane.style.overflowY = "hidden"; void readerPane.offsetHeight; readerPane.style.overflowY = ""; } catch (_) {}
     readerPane.scrollTop = 0;
     unseen = readerPane.hidden; // drawn behind the board: it finds its verse when it is first shown
     refreshSwitches();
@@ -3856,6 +3866,65 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     toast(OFFLINE);
   }, true);
 
+  // Putting the page at a place, and keeping it there until the page has settled. One write is
+  // not enough on the iPad and iPhone: Safari's engine does not hold a verse in view when
+  // something above it changes height a moment later (fonts, marks, the bar refitted), and a
+  // write made before the page has its full height is cut short and never made again. So the
+  // place is worked out as a number, written, and written again over the next second whenever
+  // the page has moved from it, until he touches the screen. aim() gives the offset wanted for
+  // the reader's scroller (the pane on an iPad, the window on a phone), or null for none.
+  const readerScrolls = () => { try { return /auto|scroll/.test(getComputedStyle(readerPane).overflowY) && !readerPane.hidden; } catch (_) { return wide(); } };
+  function holdPlace(aim, { ms = 1400 } = {}) {
+    const mine = ++placing;
+    placingUntil = Date.now() + ms;
+    const set = () => {
+      if (mine !== placing) return;
+      let y = null;
+      try { y = aim(); } catch (_) {}
+      if (y == null || !Number.isFinite(y)) return;
+      if (readerScrolls()) {
+        y = Math.max(0, Math.min(y, readerPane.scrollHeight - readerPane.clientHeight));
+        if (Math.abs(readerPane.scrollTop - y) > 1) readerPane.scrollTop = y;
+        if (window.scrollY) window.scrollTo(0, 0);
+      } else {
+        y = Math.max(0, Math.min(y, document.documentElement.scrollHeight - window.innerHeight));
+        if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
+      }
+    };
+    const stop = () => { if (mine === placing) { placing++; placingUntil = 0; } done(); };
+    let ro = null;
+    const done = () => { try { ro?.disconnect(); } catch (_) {} for (const ev of ["touchstart", "wheel", "keydown", "mousedown"]) window.removeEventListener(ev, stop, true); };
+    for (const ev of ["touchstart", "wheel", "keydown", "mousedown"]) window.addEventListener(ev, stop, { capture: true, passive: true });
+    set();
+    requestAnimationFrame(() => { set(); requestAnimationFrame(set); });
+    for (const t of [60, 150, 300, 500, 800, 1100, ms - 20]) setTimeout(set, t);
+    try { document.fonts?.ready?.then(set); } catch (_) {}
+    try { const body = $(".doc", readerPane); if (body && window.ResizeObserver) { ro = new ResizeObserver(set); ro.observe(body); } } catch (_) {}
+    setTimeout(() => { if (mine === placing) placingUntil = 0; done(); }, ms);
+  }
+  // Where the reader's scroller should be for an element to sit a little under the bar, about a
+  // quarter of the way down what shows: the same height every time, clear of a pop-up below.
+  function offsetFor(target) {
+    if (!target || !target.isConnected) return null;
+    const r = target.getBoundingClientRect();
+    const pane = readerScrolls();
+    const box = pane ? readerPane.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const bar = $(".reader-bar", readerPane);
+    const barH = bar ? bar.getBoundingClientRect().height : 0;
+    let top = box.top + barH;
+    if (!pane) { const head = $("header.bar"); if (head) { const h = head.getBoundingClientRect(); if (getComputedStyle(head).position !== "static") top = Math.max(top, Math.max(0, h.bottom) + barH); } }
+    const foot = pane ? 0 : ($("#tabs")?.getBoundingClientRect().height || 0);
+    const room = Math.max(120, box.bottom - foot - top);
+    const want = top + Math.min(room * 0.25, Math.max(12, room - r.height - 12)); // a long verse starts higher so it all shows
+    const now = pane ? readerPane.scrollTop : window.scrollY;
+    return Math.round(now + r.top - want);
+  }
+  // the verse he came for is washed for a moment, then keeps only its rule (app.css .arrived)
+  function arrived(target) {
+    for (const t of readerPane.querySelectorAll(".arrived")) t.classList.remove("arrived");
+    void target.offsetWidth; target.classList.add("arrived");
+    setTimeout(() => target.classList.remove("arrived"), 2600);
+  }
   function focusParagraph(pid, { scroll = true } = {}) {
     if (!pid || !currentDoc) return;
     const body = $(".doc", readerPane);
@@ -3866,7 +3935,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     if (!target) return;
     target.classList.add("is-target");
     if (target.matches(UNIT_SEL)) rove(target); // Tab into the page lands on the verse you came for
-    if (scroll) requestAnimationFrame(() => target.scrollIntoView({ block: "center", behavior: "auto" }));
+    if (scroll) { arrived(target); holdPlace(() => offsetFor(target)); }
   }
 
   function highlightTerms(body) {
