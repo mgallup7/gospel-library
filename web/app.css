@@ -506,7 +506,6 @@ main {
 .list-trail { display: flex; padding: 6px 8px 0; }
 @media (min-width: 760px) and (min-height: 500px) { body.pane-up .list-trail { display: none; } } /* the right pane's bar carries Back then */
 .trail-back { display: inline-flex; align-items: center; gap: 1px; flex: none; height: 36px; max-width: 42%; padding: 0 8px 0 2px; border-radius: var(--r-ctl); color: var(--accent); font-size: var(--ui-15); font-weight: 500; }
-.trail-back { min-width: 44px; } /* with its label folded away it is still a full target */
 .trail-back .chev { font-size: 26px; line-height: 1; margin-top: -3px; }
 .trail-back .lb { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .trail-back:active { background: var(--chrome-2); }
@@ -867,6 +866,8 @@ main.tab-in > .pane { animation: tab-in .14s ease-out; }
 .doc .note-mark::after { content: ""; position: absolute; inset: -11px -8px; }
 .sheet .close::after { content: ""; position: absolute; inset: -5px; }
 .trail-back::after { content: ""; position: absolute; inset: -4px 0; }
+/* with its label folded away the chevron is narrow: the target is widened without taking room in the bar */
+.reader-bar.bare .trail-back::after, .reader-bar.barest .trail-back::after { inset: -4px -14px -4px -10px; }
 .pane-switch button::after { content: ""; position: absolute; inset: -8px 0; }
 .select-bar .short { display: none; }
 /* too full even with "more" (app.js fitSelectBar): the count goes and the long words shorten */

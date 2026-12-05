@@ -57,6 +57,30 @@ export default async function run(browser, { BASE, PASS }) {
         check(Math.abs(w.y - w0.y) < 40, `${tag}: ${wait} ms after Back the chapter should be where it was (was ${w0.y}, now ${w.y} of ${w.most})`);
       }
     }
+    // A chase one level down inside the pop-up, then Open, then Back: the note that comes back
+    // is the page's own (13b), not whichever note of this page shares the deeper note's id.
+    {
+      if (await page.evaluate(() => !document.querySelector("#sheet").hidden)) { await page.evaluate(() => document.querySelector("#sheet .close")?.click()); await page.waitForTimeout(600); }
+      if (!(await page.isVisible("#q"))) await tap(page.locator("#searchTab"));
+      await page.fill("#q", "Alma 32:13"); await page.press("#q", "Enter");
+      await page.waitForSelector("#reader .doc .verse", { timeout: 30000 }); await page.waitForTimeout(1200);
+      const sel = '#reader .doc a.study-note-ref[href$="#note13_b"]';
+      if (await page.locator(sel).count()) {
+        await page.evaluate((x) => document.querySelector(x).scrollIntoView({ block: "center" }), sel); await page.waitForTimeout(500);
+        await tap(page.locator(sel).first()); await page.waitForTimeout(900);
+        const deeper = page.locator(".fn-page:not([inert]) [data-note]").first();
+        if (await deeper.count()) {
+          await tap(deeper); await page.waitForTimeout(900);
+          const open = page.locator(".fn-page:not([inert]) .peek-row .primary");
+          if (await open.count()) {
+            await tap(open.first()); await page.waitForTimeout(1500);
+            await page.goBack(); await page.waitForTimeout(2500);
+            const mark = await page.evaluate(() => (document.querySelector("#sheet").hidden ? "(no pop-up)" : document.querySelector(".fn-mark")?.textContent || ""));
+            check(mark === "13b", `${name}: after a chase and Open, Back should bring back the page's own note 13b, not "${mark}"`);
+          } else console.log(`footnote-place ${name}: the deeper note offers no Open here; the chase return is not tried`);
+        } else console.log(`footnote-place ${name}: no footnoted word in the shown verse; the chase return is not tried`);
+      }
+    }
     await ctx.close();
   }
   return errors;
