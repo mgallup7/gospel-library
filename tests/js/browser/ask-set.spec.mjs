@@ -60,6 +60,14 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
   check(/Question: Looking at just this latest conference/.test(firstText) && !/Passages already found/.test(firstText), "the question should go to Claude without a first search of its own words");
   check((seen.first?.tools || []).some((t) => t.name === "browse") && /documents/.test(JSON.stringify((seen.first?.tools || []).find((t) => t.name === "read") || {})), "Claude should be given browse, and read by document");
   const sys = (seen.first?.system || []).map((b) => b.text).join("\n");
+  // a quote remembered from a named book (Dec 9: "in Jesus the Christ Talmage says Jesus had a priesthood key to rise
+  // again" was searched across the whole library by his words, which are not Talmage's): Claude can keep a search
+  // inside one book, and is told to look there for the idea in other words
+  const tool = (n) => (seen.first?.tools || []).find((t) => t.name === n) || {};
+  check(!!tool("search").input_schema?.properties?.book && !!tool("find_all").input_schema?.properties?.book, "search and find_all should take a book to stay inside");
+  check(/remembered passage in a named place/.test(sys) && /Look only in the place he names/.test(sys), "Claude should be told how to find a remembered quote in a named book");
+  const kept = await page.evaluate(async () => { const r = await GL.api("search", { q: "faith", limit: 20, asTyped: true, edition: "Book of Mormon" }); return { n: (r.hits || []).length, other: (r.hits || []).filter((h) => !/Book of Mormon/.test(h.book_title || "")).length }; });
+  check(kept.n > 0 && kept.other === 0, `a search kept to a book should return only that book (${JSON.stringify(kept)})`);
   check(/about a set of documents/.test(sys) && /never by guessing from memory who holds which calling/.test(sys) && /the limit is forty/.test(sys), "the instructions should say how to answer a question about a set of talks");
   // the listing: the latest conference, every talk, each with its speaker's calling
   const rowsListed = [...seen.listing.matchAll(/^- document \d+: /gm)].length;
@@ -77,6 +85,9 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
   check(labels.length > 0 && labels.every((l) => /October 2026/.test(l)) && !/Boyd K\. Packer/.test(seen.listing), `every talk read should be from the latest conference (${labels.filter((l) => !/October 2026/.test(l)).slice(0, 2).join("; ") || "all are"})`);
   // on the screen: only what the answer quotes
   await page.waitForTimeout(600);
+  // the answer comes first, the passages it rests on under it (Dec 9: eleven long passages above the answer buried it)
+  const orderOk = await page.evaluate(() => { const c = [...document.querySelectorAll(".ask-card")].pop(); const a = c?.querySelector(".ask-a"), f = c?.querySelector(".ask-findings-inline"); return !!(a && f && (a.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING)); });
+  check(orderOk, "the answer should come before the list of passages");
   const shown = await page.evaluate(() => ({ cards: document.querySelectorAll(".findings .finding").length, groups: [...document.querySelectorAll(".findings .group-title")].map((g) => g.textContent), speakers: [...document.querySelectorAll(".findings .finding")].map((f) => f.textContent.slice(0, 60)) }));
   check(shown.cards === 2 && /Cited in the answer \(2\)/.test(shown.groups.join()), `the cards should be the passages the answer quotes (${JSON.stringify(shown).slice(0, 300)})`);
   await page.screenshot({ path: SHOTS + "ask-set.png" });

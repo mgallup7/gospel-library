@@ -6,6 +6,7 @@ const SCOPES = {
   conference: ["general-conference"], talks: ["general-conference"], gc: ["general-conference"],
   handbook: ["handbook"], cfm: ["come-follow-me"], pmg: ["preach-my-gospel"], standards: ["missionary-standards"], "missionary-standards": ["missionary-standards"],
   manuals: ["manuals", "come-follow-me", "handbook", "preach-my-gospel", "missionary-standards"], manual: ["manuals", "come-follow-me", "handbook", "preach-my-gospel", "missionary-standards"],
+  books: ["manuals"], // the shelf of books and manuals alone (Jesus the Christ, Gospel Principles, Saints, Teachings of Presidents)
   helps: ["study-helps"], hymns: ["hymns"], hymn: ["hymns"], all: [],
   jsp: ["jsp-journals", "jsp-revelations", "jsp-histories", "jsp-documents", "jsp-administrative", "jsp-legal", "jsp-financial"], papers: ["jsp-journals", "jsp-revelations", "jsp-histories", "jsp-documents", "jsp-administrative", "jsp-legal", "jsp-financial"], "joseph-smith-papers": ["jsp-journals", "jsp-revelations", "jsp-histories", "jsp-documents", "jsp-administrative", "jsp-legal", "jsp-financial"],
 };

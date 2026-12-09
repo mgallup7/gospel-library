@@ -1524,8 +1524,10 @@ a.toast-action { display: inline-flex; align-items: center; }
 .finding .text { font: var(--ui-16)/1.5 var(--serif); margin: 6px 0 4px; }
 .finding .text .vn { font: 600 .7em var(--sans); color: var(--ink-3); vertical-align: super; margin-right: 2px; }
 .finding .acts { display: flex; gap: 2px; margin-left: -8px; }
-.ask-findings-inline { margin: 6px 0 14px; }
-.ask-findings-inline + .ask-a { border-top: 1px solid var(--rule); padding-top: 12px; }
+.ask-findings-inline { margin: 14px 0 14px; border-top: 1px solid var(--rule); padding-top: 6px; }
+.finding .text.folded { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; cursor: pointer; }
+.finding .text.folded + .acts::before { content: "Tap the passage for all of it"; font: var(--ui-12) var(--sans); color: var(--ink-3); align-self: center; order: 3; margin-left: 10px; }
+.more.also-found { display: block; width: 100%; text-align: left; padding: 14px 16px; font: 600 var(--ui-14) var(--sans); color: var(--accent); }
 .ask-a .cite, .finding .cite { font-size: .8em; vertical-align: baseline; line-height: 1.4; padding: 1px 6px; }
 
 /* ---- the Bible in its own languages ------------------------------- */
