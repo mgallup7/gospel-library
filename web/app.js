@@ -457,7 +457,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   function setEntry(patch) {
     const cur = history.state || {};
     // a marker entry (a sheet or the stage over a place) stays one: push() reads the flag to know it is leaving from an overlay
-    history.replaceState({ n: here(), label: cur.label || null, prev: cur.prev || null, prevUrl: cur.prevUrl || null, scroll: cur.scroll || null, place: cur.place || null, overlay: cur.overlay || null, list: cur.list || null, prevList: cur.prevList || null, pane: cur.pane || null, ...patch }, "", location.href);
+    history.replaceState({ n: here(), label: cur.label || null, prev: cur.prev || null, prevUrl: cur.prevUrl || null, scroll: cur.scroll || null, place: cur.place || null, overlay: cur.overlay || null, list: cur.list || null, prevList: cur.prevList || null, pane: cur.pane || null, fromNote: cur.fromNote || null, ...patch }, "", location.href);
     syncTitle();
   }
   // Each view names its entry once it has settled, so the next push knows what it is leaving.
@@ -4453,6 +4453,10 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   // them up again. (Kept while the app is open; a reload starts clean.)
   const keptNotes = new Map(); // the address of a page -> { noteId, at }
   function keepNote(r) {
+    // One Back per page: a page reached by Open from a footnote does not bring its own note back.
+    // Only the page where the chase began does, so three pages deep is three Backs (and one more
+    // to put that first note down), not two for every page.
+    if (history.state?.fromNote) return;
     // in a chase the note to come back to is the page's own, the first level: a deeper level's
     // note belongs to another chapter (and its id could name a different note on this page)
     const first = chase.length && chase[0].refs ? chase[0].refs : r;
@@ -4693,6 +4697,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     const open = async () => {
       // (a verse of the same chapter is a step too, so Back returns to the verse he left)
       keepNote(r); hideNote(); await openDoc(res.doc_id, res.pid); markListed(res);
+      if (history.state && !history.state.overlay) history.replaceState({ ...history.state, fromNote: true }, "", location.href);
     };
     if (res.pid && /^p\d+$/.test(res.pid)) {
       const focus = /^#p\d+$/.test(u.hash) ? u.hash.slice(1) : null;
