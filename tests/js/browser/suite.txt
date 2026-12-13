@@ -1,0 +1,5 @@
+# The regression suite: the browser tests that must pass in WebKit (Safari's engine) before a ship.
+# run.mjs @suite runs them; the WebKit job runs them on every push to a work branch.
+# Add a test here once it passes reliably in WebKit against the published library.
+page-kinds        # every kind of page: phone and iPad, light and dark (layout, contrast, footnote tap)
+hymn-spacing      # verses and choruses evenly spaced, the closing note set apart
