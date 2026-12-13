@@ -45,6 +45,10 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     await page.keyboard.press("b");
     check(await page.evaluate(() => document.querySelector("#stage").classList.contains("blank")), "B should blank the screen");
     await page.keyboard.press("b");
+    // faded controls take no taps (v88), so wake them before tapping the timer
+    await page.mouse.move(vp.width / 2 + 7, vp.height / 2 + 7);
+    await page.waitForSelector(".stage.show-controls", { timeout: 5000 }).catch(() => {});
+    await page.waitForTimeout(250);
     await page.click(".stage .stage-timer");
     check((await timer()) === "0:00", `tap should reset the timer: ${await timer()}`);
     // to the last slide
