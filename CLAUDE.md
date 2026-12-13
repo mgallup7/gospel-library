@@ -155,7 +155,7 @@ Layers:
   against the real published library. It is the closest thing to the devices available
   without them. It does not reproduce real-finger behaviour (momentum, the system
   keyboard). Several older specs fail there for test reasons (`reader`, `trail`,
-  `reload-place`, the same on `main`); compare against a `main` run before blaming a
+  `reload-place`, `hymns` (the pad never shows), the same on `main`); compare against a `main` run before blaming a
   change.
 - iOS simulator: `native.yml` reads a `GL-NATIVE-CHECK {...}` line the app logs at start
   and fails the build if `fullRail` is not true. Extend that line for native-only checks.
