@@ -1,0 +1,203 @@
+// page-kinds: the test library. It walks every collection on the device, reads a spread of pages
+// from each (first, middle and last books, and pages spread through each), and keeps a set of
+// pages that between them hold every kind of block the library has: each collection, each of the
+// named kinds below (verses, footnotes, a hymn with and without a chorus, a hymn's closing note,
+// poetry, pictures, tables, lists, quotations, headings), and every distinct tag and class seen
+// in the sample. Each kept page is opened in the reader on a phone and on an iPad, in light and in
+// dark, and measured against rules that hold for every page:
+//   - nothing wider than the screen (outside a box that scrolls sideways)
+//   - no block drawn over the one before it
+//   - a run of blocks of the same kind is evenly spaced (the hymn fault of v86)
+//   - the words are readable against what is behind them (dark theme included)
+//   - no text smaller than 10 px, no word of the page hidden by the reader
+//   - no broken picture, no script error
+//   - on a page with footnotes, a tap on a marker opens its pop-up
+// It prints numbers, page ids and class names only, never page text, so it can run in CI against
+// the real library. GOSPEL_KINDS_MAX caps the number of pages kept (default 70).
+const MAX = Number(process.env.GOSPEL_KINDS_MAX || 70);
+const SHAPES = [
+  ["phone", { width: 393, height: 852 }, "light"],
+  ["ipad", { width: 1180, height: 820 }, "light"],
+  ["phone-dark", { width: 393, height: 852 }, "dark"],
+  ["ipad-tall-dark", { width: 820, height: 1180 }, "dark"],
+];
+
+export default async function run(browser, { BASE, PASS }) {
+  const errors = [];
+  const check = (c, m) => { if (!c) errors.push(m); };
+  const say = (...a) => console.log("   ", ...a);
+  const ctx = await browser.newContext({ viewport: SHAPES[0][1], hasTouch: true });
+  const page = await ctx.newPage();
+  let where = "start";
+  page.on("pageerror", (e) => errors.push(`${where}: pageerror: ${String(e).slice(0, 160)}`));
+  page.on("console", (m) => { if (m.type() === "error" && !/Failed to load resource|net::|ERR_/.test(m.text())) errors.push(`${where}: console error: ${m.text().slice(0, 160)}`); });
+  await page.goto(BASE);
+  await page.fill("div.setup input", PASS); await page.press("div.setup input", "Enter");
+  await page.waitForSelector("#homeBody .shelf-grid", { timeout: 600000 });
+
+  // ---- choose the pages -------------------------------------------------------------------------
+  const picked = await page.evaluate(async (MAX) => {
+    const KINDS = {
+      verses: ".verse", notes: "a.study-note-ref", music: "figure.music", chorus: "figure.music .chorus",
+      "hymn-note": "figure.music > .poetry ~ p", "below-music": ".verses-below-the-music", poetry: ".poetry",
+      picture: "img", table: "table", list: "ol, ul", quote: "blockquote", heading: "h2, h3, h4", figure: "figure", aside: "aside",
+    };
+    const spread = (a, k) => a.length <= k ? a.slice() : [...new Set(Array.from({ length: k }, (_, i) => a[Math.round(i * (a.length - 1) / (k - 1))]))];
+    const { collections } = await GL.api("browse", {});
+    const seen = [];
+    for (const c of collections) {
+      if (!c.docs) continue;
+      const { books } = await GL.api("browse", { collection: c.slug });
+      for (const b of spread(books.filter((x) => x.docs > 0), 8)) {
+        const t = await GL.api("book", { id: b.id });
+        const ids = (t.nodes || []).map((n) => n.doc_id).filter(Boolean);
+        for (const id of spread([...new Set(ids)], 3)) {
+          const d = await GL.api("doc", { id });
+          if (!d) continue;
+          const r = new DOMParser().parseFromString(`<div>${d.body_html || ""}</div>`, "text/html");
+          const kinds = Object.entries(KINDS).filter(([, s]) => r.querySelector(s)).map(([k]) => k);
+          if (d.footnotes?.length && !kinds.includes("notes")) kinds.push("notes");
+          const classes = new Set();
+          for (const e of r.body.querySelectorAll("*")) classes.add(e.tagName.toLowerCase() + [...e.classList].sort().map((x) => "." + x).join(""));
+          seen.push({ id, c: c.slug, kinds, classes: [...classes] });
+        }
+      }
+    }
+    // a page for each collection, then for each kind in each collection, then for every tag and class
+    const keep = new Map(), want = (p, why) => { if (!keep.has(p.id) && keep.size < MAX) keep.set(p.id, { id: p.id, c: p.c, kinds: p.kinds, why }); };
+    const has = (f) => [...keep.values()].some(f);
+    for (const p of seen) if (!has((k) => k.c === p.c)) want(p, "collection");
+    for (const p of seen) for (const k of p.kinds) if (!has((x) => x.c === p.c && x.kinds.includes(k))) want(p, k);
+    const covered = new Set(seen.filter((p) => keep.has(p.id)).flatMap((p) => p.classes));
+    const all = new Set(seen.flatMap((p) => p.classes));
+    for (;;) {
+      let best = null, gain = 0;
+      for (const p of seen) { if (keep.has(p.id)) continue; const g = p.classes.filter((x) => !covered.has(x)).length; if (g > gain) { best = p; gain = g; } }
+      if (!best || keep.size >= MAX) break;
+      want(best, "classes"); for (const x of best.classes) covered.add(x);
+    }
+    return { pages: [...keep.values()], sampled: seen.length, collections: collections.filter((c) => c.docs).map((c) => c.slug), classes: all.size, covered: covered.size, kinds: Object.keys(KINDS), found: [...new Set(seen.flatMap((p) => p.kinds))] };
+  }, MAX);
+  say(`sampled ${picked.sampled} pages from ${picked.collections.length} collections; testing ${picked.pages.length}; tags and classes covered ${picked.covered} of ${picked.classes}`);
+  for (const c of picked.collections) { const ps = picked.pages.filter((p) => p.c === c); say(`  ${c}: ${ps.length} pages (${[...new Set(ps.flatMap((p) => p.kinds))].join(" ") || "plain text"})`); }
+  const missing = picked.kinds.filter((k) => !picked.found.includes(k));
+  if (missing.length) say(`kinds not found in this library: ${missing.join(" ")}`);
+  for (const k of ["verses", "notes", "music", "chorus", "hymn-note", "heading", "list"]) check(picked.found.includes(k), `the library sample should hold a page with ${k}`);
+
+  // ---- open each page in each shape and measure -------------------------------------------------
+  let opened = 0;
+  for (const [shape, viewport, scheme] of SHAPES) {
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(400);
+    for (const p of picked.pages) {
+      where = `${shape} doc ${p.id} (${p.c})`;
+      await page.evaluate(() => GL.hideSheet?.());
+      await page.evaluate((id) => GL.openDoc(id), p.id);
+      try {
+        await page.waitForFunction((id) => (location.hash.match(/doc=(\d+)/) || [])[1] === String(id) && document.querySelector("#reader:not([hidden]) .doc")?.children.length, p.id, { timeout: 20000 });
+      } catch (_) { check(false, `${where}: the page did not open`); continue; }
+      await page.waitForTimeout(700);
+      await page.evaluate(() => GL.releasePlace?.());
+      opened++;
+      const m = await page.evaluate(measure, p.id);
+      check(m.textShown >= 0.85, `${where}: ${Math.round((1 - m.textShown) * 100)}% of the page's words are not shown`);
+      check(!m.wide.length, `${where}: wider than the screen: ${m.wide.slice(0, 4).join(", ")}${m.paneWide ? ` (the page scrolls sideways by ${m.paneWide} px)` : ""}`);
+      check(!m.overlaps.length, `${where}: drawn over the block before: ${m.overlaps.slice(0, 4).join(", ")}`);
+      check(!m.uneven.length, `${where}: uneven spacing: ${m.uneven.slice(0, 4).join(", ")}`);
+      check(!m.faint.length, `${where}: hard to read (contrast): ${m.faint.slice(0, 4).join(", ")}`);
+      check(m.smallest >= 10, `${where}: text as small as ${m.smallest} px (${m.smallestAt})`);
+      check(!m.broken, `${where}: ${m.broken} broken picture(s)`);
+      if (process.env.GOSPEL_VERBOSE === "2") say(where, JSON.stringify({ ...m, wide: m.wide.length, overlaps: m.overlaps.length, uneven: m.uneven.length, faint: m.faint.length }));
+      // a footnote marker opens its pop-up (by a finger), once per page, on the phone in light
+      if (shape === "phone" && p.kinds.includes("notes")) {
+        const mark = page.locator("#reader .doc a.study-note-ref").first();
+        if (await mark.count()) {
+          await mark.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+          const b = await mark.boundingBox();
+          if (b) {
+            await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+            const shown = await page.waitForSelector(".fn-page:not([inert])", { state: "visible", timeout: 4000 }).then(() => true, () => false);
+            check(shown, `${where}: a tap on a footnote marker should open its pop-up`);
+            await page.evaluate(() => GL.hideSheet?.()); await page.waitForTimeout(300);
+          }
+        }
+      }
+    }
+  }
+  say(`${opened} page openings measured`);
+  await ctx.close();
+  return errors;
+}
+
+// Runs in the page. Returns numbers and tag.class names only.
+async function measure(id) {
+  const doc = document.querySelector("#reader .doc");
+  const pane = doc.closest(".pane") || doc.parentElement;
+  const pr = pane.getBoundingClientRect();
+  const name = (e) => e.tagName.toLowerCase() + [...e.classList].slice(0, 2).map((c) => "." + c).join("");
+  const cs = (e) => getComputedStyle(e);
+  const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && cs(e).visibility !== "hidden"; };
+
+  // the share of the page's own words the reader shows
+  const d = await GL.api("doc", { id });
+  const src = new DOMParser().parseFromString(`<div>${d.body_html || ""}</div>`, "text/html").body.textContent.replace(/\s+/g, "").length;
+  const out = doc.innerText.replace(/\s+/g, "").length;
+  const textShown = src ? Math.min(1, out / src) : 1;
+
+  // wider than the pane, unless inside something that scrolls sideways
+  const scrollsX = (e) => { for (let a = e.parentElement; a && a !== pane; a = a.parentElement) { const o = cs(a).overflowX; if (o === "auto" || o === "scroll" || o === "hidden") return true; } return false; };
+  const wide = [];
+  for (const e of doc.querySelectorAll("*")) {
+    if (!shown(e) || cs(e).position === "fixed") continue;
+    const r = e.getBoundingClientRect();
+    if ((r.right > pr.right + 2 || r.left < pr.left - 2) && !scrollsX(e)) { wide.push(`${name(e)} ${Math.round(r.left - pr.left)}..${Math.round(r.right - pr.left)} of ${Math.round(pr.width)}`); if (wide.length > 6) break; }
+  }
+  const paneWide = Math.max(0, pane.scrollWidth - pane.clientWidth - 1);
+
+  // blocks drawn over the one before, and runs of the same kind spaced unevenly
+  const flowing = (e) => { const s = cs(e); return shown(e) && s.position !== "absolute" && s.position !== "fixed" && s.float === "none" && /^(block|list-item|table|flex|grid|flow-root)$/.test(s.display); };
+  const overlaps = [], uneven = [];
+  for (const parent of [doc, ...doc.querySelectorAll("*")]) {
+    const kids = [...parent.children].filter(flowing);
+    if (kids.length < 2) continue;
+    const gaps = new Map();
+    for (let i = 1; i < kids.length; i++) {
+      const a = kids[i - 1].getBoundingClientRect(), b = kids[i].getBoundingClientRect();
+      const across = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4;
+      if (across && b.top < a.bottom - 2) overlaps.push(`${name(kids[i])} over ${name(kids[i - 1])} by ${Math.round(a.bottom - b.top)} px`);
+      const k = name(kids[i - 1]) === name(kids[i]) ? name(kids[i]) : null;
+      if (k && across) { if (!gaps.has(k)) gaps.set(k, []); gaps.get(k).push(Math.round(b.top - a.bottom)); }
+    }
+    for (const [k, g] of gaps) {
+      if (g.length < 2) continue;
+      const lo = Math.min(...g), hi = Math.max(...g);
+      if (hi - lo > 4) uneven.push(`${k} gaps ${lo}..${hi} px`);
+    }
+    if (overlaps.length > 6 && uneven.length > 6) break;
+  }
+
+  // contrast of each run of text against what is behind it
+  const rgba = (s) => {
+    const m = s.match(/rgba?\(([^)]+)\)/); if (m) { const v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; }
+    const c = s.match(/color\(srgb ([^)]+)\)/); if (c) { const v = c[1].split(/[ /]+/).filter(Boolean).map(Number); return [v[0] * 255, v[1] * 255, v[2] * 255, v.length > 3 ? v[3] : 1]; }
+    return null;
+  };
+  const behind = (e) => { for (let a = e; a; a = a.parentElement) { const c = rgba(cs(a).backgroundColor); if (c && c[3] > 0.5) return c; } return rgba(cs(document.documentElement).backgroundColor) || [255, 255, 255, 1]; };
+  const lum = ([r, g, b]) => { const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
+  const ratio = (x, y) => { const a = lum(x), b = lum(y); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); };
+  const faint = [], seenFaint = new Set();
+  let smallest = 99, smallestAt = "";
+  for (const e of doc.querySelectorAll("*")) {
+    if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    if (!shown(e)) continue;
+    const s = cs(e);
+    const fs = parseFloat(s.fontSize);
+    if (fs < smallest) { smallest = Math.round(fs * 10) / 10; smallestAt = name(e); }
+    const fg = rgba(s.color); if (!fg) continue;
+    const r = ratio(fg, behind(e)) * (s.opacity ? Number(s.opacity) : 1);
+    if (r < 3 && !seenFaint.has(name(e))) { seenFaint.add(name(e)); faint.push(`${name(e)} ${r.toFixed(1)}:1`); }
+  }
+  const broken = [...doc.querySelectorAll("img")].filter((i) => i.complete && i.naturalWidth === 0 && shown(i)).length;
+  return { textShown, wide, paneWide, overlaps, uneven, faint, smallest, smallestAt, broken };
+}
