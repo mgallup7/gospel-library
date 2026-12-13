@@ -92,7 +92,8 @@ export default async function run(browser, { BASE, PASS }) {
     await page.waitForTimeout(400);
     for (const p of picked.pages) {
       where = `${shape} doc ${p.id} (${p.c})`;
-      await page.evaluate(() => GL.hideSheet?.());
+      // nothing left open over the page (a footnote, or a sheet the app shows by itself, such as its overview)
+      await page.evaluate(() => { GL.hideSheet?.(); if (!document.querySelector("#sheet").hidden) GL.closeSheet?.(); });
       await page.evaluate((id) => GL.openDoc(id), p.id);
       try {
         await page.waitForFunction((id) => (location.hash.match(/doc=(\d+)/) || [])[1] === String(id) && document.querySelector("#reader:not([hidden]) .doc")?.children.length, p.id, { timeout: 20000 });
@@ -129,11 +130,13 @@ export default async function run(browser, { BASE, PASS }) {
         if (await mark.count()) {
           await page.evaluate(() => document.querySelector("#reader .doc a.study-note-ref").scrollIntoView({ block: "center" })); await page.waitForTimeout(600);
           const b = await mark.boundingBox();
+          const before = await page.evaluate(() => document.querySelector("#sheet").hidden ? "" : `sheet open before the tap: ${document.querySelector("#sheet").className}`);
+          if (before) check(false, `${where}: ${before}`);
           if (b) {
             await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
             const at = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); const n = (e) => e ? e.tagName.toLowerCase() + [...e.classList].slice(0, 2).map((c) => "." + c).join("") : "nothing"; return `${n(e)} in ${n(e?.parentElement)}`; }, [b.x + b.width / 2, b.y + b.height / 2]);
             await page.waitForTimeout(1000);
-            const state = await page.evaluate(() => ({ sheet: !document.querySelector("#sheet").hidden, pages: document.querySelectorAll(".fn-page").length, hash: location.hash.replace(/[^a-z=&0-9_-]/gi, "").slice(0, 60) }));
+            const state = await page.evaluate(() => ({ sheet: !document.querySelector("#sheet").hidden, what: document.querySelector("#sheet")?.className || "", label: document.querySelector("#sheet [aria-label]")?.getAttribute("aria-label")?.slice(0, 30) || "", pages: document.querySelectorAll(".fn-page").length, hash: location.hash.replace(/[^a-z=&0-9_-]/gi, "").slice(0, 60) }));
             check(state.sheet && state.pages, `${where}: a tap on a footnote marker should open its pop-up (tapped ${at}; ${JSON.stringify(state)})`);
             await page.evaluate(() => GL.hideSheet?.()); await page.waitForTimeout(300);
           }
@@ -197,7 +200,7 @@ async function measure(id) {
       if (v[v.length - 1] - v[0] <= 4) continue;
       // say what is odd about the odd gap (margins, what the blocks start with, an empty block), not what they say
       const odd = g.find((x) => Math.abs(x.g - mid) > 4) || g[0];
-      const about = (e) => { const s = cs(e); const f = e.firstElementChild; return `mt ${parseFloat(s.marginTop)} mb ${parseFloat(s.marginBottom)} pt ${parseFloat(s.paddingTop)}${f ? ` first ${name(f)}` : ""}${e.textContent.trim() ? "" : " empty"}${e.lastElementChild && e.lastElementChild.tagName === "BR" ? " ends br" : ""}`; };
+      const about = (e) => { const s = cs(e); const f = e.firstElementChild; return `mt ${parseFloat(s.marginTop)} mb ${parseFloat(s.marginBottom)} pt ${parseFloat(s.paddingTop)}${f ? ` first ${name(f)}` : ""}${e.textContent.trim() ? "" : " empty"}${e.lastElementChild && e.lastElementChild.tagName === "BR" ? " ends br" : ""} holds ${[...e.children].map((c) => c.tagName.toLowerCase() + (cs(c).display === "inline" ? "" : `(${cs(c).display})`)).join(" ") || "text"}`; };
       uneven.push(`${k} gaps ${v[0]}..${v[v.length - 1]} px, usual ${mid}, odd ${odd.g} between [${about(odd.a)}] and [${about(odd.b)}]`);
     }
     if (overlaps.length > 6 && uneven.length > 6) break;

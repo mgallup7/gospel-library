@@ -4,14 +4,26 @@ name: WebKit check
 # library, with the web files of whichever branch this is run on. It exists because a page can pass
 # every test in Chromium and still behave differently on the devices. It prints numbers and test
 # names only: no page text, no screenshots.
+#
+# On every push to a work branch that touches the app or its browser tests it runs the regression
+# suite (tests/js/browser/suite.txt, "@suite"): the tests that must pass before a ship, among them
+# page-kinds, which opens a page of every kind in the library on a phone and an iPad, light and dark.
+# By hand it runs whatever tests are named.
 
 on:
+  push:
+    branches-ignore: [main, state, "test-slice*"]
+    paths: ["web/**", "tests/js/browser/**", ".github/workflows/webkit.yml"]
   workflow_dispatch:
     inputs:
       specs:
-        description: "Tests to run (names, space-separated)"
+        description: "Tests to run (names, space-separated; @suite for the regression suite)"
         required: true
-        default: "footnote-place"
+        default: "@suite"
+
+concurrency:
+  group: webkit-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions:
   contents: read
@@ -54,7 +66,7 @@ jobs:
           GOSPEL_TEST_PASS: ${{ secrets.LIBRARY_PASSPHRASE }}
           GOSPEL_BROWSER: webkit
           GOSPEL_VERBOSE: "1"
-          SPECS: ${{ inputs.specs }}
+          SPECS: ${{ inputs.specs || '@suite' }}
         run: |
           cd "$RUNNER_TEMP/site" && (python3 -m http.server 8790 >/dev/null 2>&1 &)
           sleep 2

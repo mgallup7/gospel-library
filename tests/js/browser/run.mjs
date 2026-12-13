@@ -23,7 +23,10 @@ const engines = await import(pw);
 const engineName = process.env.GOSPEL_BROWSER || "chromium";
 const chromium = engines[engineName];
 
-const wanted = process.argv.slice(2);
+// "@suite" stands for the tests named in suite.txt: the ones that must pass before a ship
+const wanted = process.argv.slice(2).flatMap((w) => w === "@suite"
+  ? fs.readFileSync(path.join(here, "suite.txt"), "utf8").split("\n").map((l) => l.replace(/#.*/, "").trim()).filter(Boolean).map((n) => `${n}.spec.mjs`)
+  : [w]);
 const specs = fs.readdirSync(here).filter((f) => f.endsWith(".spec.mjs") && (!wanted.length || wanted.some((w) => f.includes(w)))).sort();
 const browser = await chromium.launch();
 let failed = 0;
