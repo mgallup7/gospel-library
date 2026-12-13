@@ -166,7 +166,9 @@ Layers:
   each kind and fails if a rule misses it. Faults judged not worth failing a ship sit in
   its `KNOWN` list and are printed every run. `tests/js/browser/suite.txt` lists the
   specs that must pass (`run.mjs @suite`): on 13 Dec 2026 the 27 of 73 that passed in
-  WebKit against the real library. Repair a failing spec, then add it there.
+  WebKit against the real library. Repair a failing spec, then add it there. In the suite
+  a failed spec gets one retry; passing then prints it as flaky (`stage`, `undo-more` and
+  `websearch` each failed once on 13 Dec), failing twice fails the run.
 - WebKit on GitHub: `webkit.yml` (input `specs`, default `@suite`) runs specs in Safari's engine on a Mac
   against the real published library. It is the closest thing to the devices available
   without them. It does not reproduce real-finger behaviour (momentum, the system
