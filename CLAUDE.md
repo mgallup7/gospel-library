@@ -273,9 +273,12 @@ code before fixing, fixes what is broken, and brings navigation changes to him a
 
 ## 9. State on 10 December 2026
 
-Shipped: web v88 (13 Dec 2026), TestFlight build from the first native.yml run gated by the regression suite.
+Shipped: web v89 (13 Dec 2026): a word-for-word line above each verse's Hebrew and Greek tiles
+(`literalLine` in `web/lib/step.js`, test `orig-line`) and a right-to-left cue on the Hebrew.
 
-Recent work, newest first: the test library (`page-kinds`) and the regression suite, which now block a build; pages no longer pushed sideways on a phone by long links or wide Papers tables, footnote markers at least 10 px (v88, found by `page-kinds`); hymns spaced evenly, a gap after every verse and chorus, [Chorus]
+Recent work, newest first: the Hebrew and Greek line read across, built from STEP's glosses (pronoun
+endings moved before the noun, <notes> dropped, supplied words in italics, pauses from the Hebrew
+accents), and the `stage` test repaired (it tapped faded controls; v89); the test library (`page-kinds`) and the regression suite, which now block a build; pages no longer pushed sideways on a phone by long links or wide Papers tables, footnote markers at least 10 px (v88, found by `page-kinds`); hymns spaced evenly, a gap after every verse and chorus, [Chorus]
 on its words, the newer book's note set apart (v87, checked by `hymn-spacing`); one Back per
 page in a footnote chase (v86); Ask answers first with folded passages and can search inside a
 named book (v85); footnote journey fixes, `holdPlace`, the WebKit job (v84); a dropped
