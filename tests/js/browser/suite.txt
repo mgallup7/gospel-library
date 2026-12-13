@@ -1,5 +1,42 @@
-# The regression suite: the browser tests that must pass in WebKit (Safari's engine) before a ship.
-# run.mjs @suite runs them; the WebKit job runs them on every push to a work branch.
-# Add a test here once it passes reliably in WebKit against the published library.
-page-kinds        # every kind of page: phone and iPad, light and dark (layout, contrast, footnote tap)
-hymn-spacing      # verses and choruses evenly spaced, the closing note set apart
+# The regression suite: the browser tests that must pass in WebKit (Safari's engine) against the
+# published library before a ship. run.mjs @suite runs them; the WebKit job runs them on every push
+# to a work branch. On 13 Dec 2026 these were the ones of the 73 that passed there on main; the
+# rest were written for the older bench library or for Chromium and fail for test reasons (CLAUDE.md
+# section 5). Repair one, then add it here.
+
+# the test library: every kind of page, phone and iPad, light and dark
+page-kinds
+hymn-spacing
+
+# footnotes and Back
+footnote-place
+footnote-oneback
+footnote-return
+footnote-chase
+footnote-entry
+
+# the deck
+deck-open
+deck-undo
+deck-think-finds
+
+# search, words, Ask
+concordance-kept
+search-fuzz
+websearch
+words4
+tiles-legend
+import-words
+ask-set
+
+# the app around the page
+modules
+newcomer
+platform
+platform-keys
+tabs
+stage
+undo-more
+windows
+sync
+marks-sync
