@@ -255,9 +255,11 @@ code before fixing, fixes what is broken, and brings navigation changes to him a
 
 ## 9. State on 10 December 2026
 
-Shipped: web v85, app build 147 (TestFlight), Android artifact from the same run.
+Shipped: web v87, app build 149 (TestFlight), Android artifact from the same run.
 
-Recent work, newest first: Ask answers first with folded passages and can search inside a
+Recent work, newest first: hymns spaced evenly, a gap after every verse and chorus, [Chorus]
+on its words, the newer book's note set apart (v87, checked by `hymn-spacing`); one Back per
+page in a footnote chase (v86); Ask answers first with folded passages and can search inside a
 named book (v85); footnote journey fixes, `holdPlace`, the WebKit job (v84); a dropped
 connection loses one step not the answer, screen held on while Claude works (v83); Ask
 browse tool and whole-talk reading, 40 steps (v81); Split look and behaviours, linked
