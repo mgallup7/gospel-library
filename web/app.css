@@ -524,6 +524,7 @@ main {
 .doc {
   max-width: 68ch; margin: 0 auto; padding: 18px 20px calc(60px + var(--safe-bottom));
   font-family: var(--serif); font-size: var(--reading-size); line-height: 1.55;
+  overflow-wrap: break-word; /* a long name or address breaks rather than pushing the page sideways on a phone */
 }
 .doc header { margin-bottom: 18px; }
 .doc h1 { font-size: 1.65em; font-weight: 600; line-height: 1.15; margin: 0.4em 0 0.3em; letter-spacing: -0.01em; }
@@ -547,7 +548,7 @@ main {
 .doc:not(.with-orig) .verse-number.wm-b { background: var(--hl-b); box-shadow: inset 0 -2px 0 var(--hl-b-dot); }
 .doc:not(.with-orig) .verse-number.wm-p { background: var(--hl-p); box-shadow: inset 0 -2px 0 var(--hl-p-dot); }
 .doc .study-note-ref { color: inherit; text-decoration: none; border-bottom: 1px dotted var(--ink-3); }
-.doc .study-note-ref .marker { font-size: .62em; color: var(--accent); vertical-align: super; line-height: 0; margin-right: 1px; }
+.doc .study-note-ref .marker { font-size: max(.62em, 10px); color: var(--accent); vertical-align: super; line-height: 0; margin-right: 1px; }
 .doc .small-caps { font-variant: small-caps; letter-spacing: .02em; }
 .doc .clarity-word { font-style: italic; }
 .doc .poetry .line { display: block; padding-left: 1.5em; text-indent: -1.5em; }
@@ -560,7 +561,7 @@ main {
 .doc ul, .doc ol { padding-left: 1.4em; }
 .doc li { margin-bottom: .4em; }
 .doc table { border-collapse: collapse; width: 100%; font-family: var(--sans); font-size: .85em; margin: 1em 0; }
-.doc td, .doc th { border: 1px solid var(--rule); padding: 6px 8px; vertical-align: top; text-align: left; }
+.doc td, .doc th { border: 1px solid var(--rule); padding: 6px 8px; overflow-wrap: anywhere; vertical-align: top; text-align: left; }
 /* the verse you arrived at: a rule in the margin, not a pale yellow that reads as a yellow highlight */
 .doc .is-target { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 75%, transparent); padding-left: 12px; margin-left: -12px; border-radius: 0; }
 /* ...and for the first two seconds a wash he cannot miss, so the eye finds the verse at once */

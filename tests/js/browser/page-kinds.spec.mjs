@@ -181,7 +181,13 @@ async function measure(id) {
       const a = kids[i - 1].getBoundingClientRect(), b = kids[i].getBoundingClientRect();
       const across = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4;
       if (across && b.top < a.bottom - 2) overlaps.push(`${name(kids[i])} over ${name(kids[i - 1])} by ${Math.round(a.bottom - b.top)} px`);
-      const k = name(kids[i - 1]) === name(kids[i]) ? name(kids[i]) : null;
+      // the spacing rule compares blocks of one kind standing right next to each other (nothing between
+      // them) that are either lines of text or a styled kind of their own (a verse, a stanza, a chorus);
+      // a plain container's gap rightly follows whatever it ends with
+      const next = kids[i - 1].nextSibling;
+      const touching = kids[i - 1].nextElementSibling === kids[i] && (!next || next === kids[i] || (next.nodeType === 3 && !next.textContent.trim() && next.nextSibling === kids[i]));
+      const textBlock = (e) => e.classList.length > 0 || ![...e.children].some(flowing);
+      const k = touching && name(kids[i - 1]) === name(kids[i]) && textBlock(kids[i]) && textBlock(kids[i - 1]) ? name(kids[i]) : null;
       if (k && across) { if (!gaps.has(k)) gaps.set(k, []); gaps.get(k).push({ g: Math.round(b.top - a.bottom), a: kids[i - 1], b: kids[i] }); }
     }
     for (const [k, g] of gaps) {
