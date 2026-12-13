@@ -24,10 +24,12 @@ const engineName = process.env.GOSPEL_BROWSER || "chromium";
 const chromium = engines[engineName];
 
 // "@suite" stands for the tests named in suite.txt: the ones that must pass before a ship
-const wanted = process.argv.slice(2).flatMap((w) => w === "@suite"
-  ? fs.readFileSync(path.join(here, "suite.txt"), "utf8").split("\n").map((l) => l.replace(/#.*/, "").trim()).filter(Boolean).map((n) => `${n}.spec.mjs`)
-  : [w]);
-const specs = fs.readdirSync(here).filter((f) => f.endsWith(".spec.mjs") && (!wanted.length || wanted.some((w) => f.includes(w)))).sort();
+// (by exact name: "stage" in the suite is not "deck-stage")
+const args = process.argv.slice(2);
+const exact = new Set(args.includes("@suite") ? fs.readFileSync(path.join(here, "suite.txt"), "utf8").split("\n").map((l) => l.replace(/#.*/, "").trim()).filter(Boolean).map((n) => `${n}.spec.mjs`) : []);
+const wanted = args.filter((w) => w !== "@suite");
+const specs = fs.readdirSync(here).filter((f) => f.endsWith(".spec.mjs") && ((!wanted.length && !exact.size) || exact.has(f) || wanted.some((w) => f.includes(w)))).sort();
+for (const n of exact) if (!fs.existsSync(path.join(here, n))) { console.log(`suite.txt names ${n}, which does not exist`); process.exit(1); }
 const browser = await chromium.launch();
 let failed = 0;
 for (const f of specs) {

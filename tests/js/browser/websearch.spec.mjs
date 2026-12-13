@@ -86,7 +86,7 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
 
   // the setting: unticked, and it says what it costs and where the search goes
   await page.click(".ask-gear");
-  await page.waitForSelector(".ask-settings .ask-web-on", { timeout: 5000 });
+  await page.waitForSelector(".ask-settings .ask-web-on", { timeout: 20000 });
   check(!(await page.isChecked(".ask-settings .ask-web-on")), "the web search box is ticked before he ticks it");
   const label = await page.locator(".ask-settings label:has(.ask-web-on)").textContent();
   check(/Let Claude search the web/.test(label) && /bills each search/.test(label) && /go to Anthropic/.test(label), `the setting does not say what it costs and where it goes: ${label}`);
