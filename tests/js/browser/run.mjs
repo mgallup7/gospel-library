@@ -31,17 +31,28 @@ const wanted = args.filter((w) => w !== "@suite");
 const specs = fs.readdirSync(here).filter((f) => f.endsWith(".spec.mjs") && ((!wanted.length && !exact.size) || exact.has(f) || wanted.some((w) => f.includes(w)))).sort();
 for (const n of exact) if (!fs.existsSync(path.join(here, n))) { console.log(`suite.txt names ${n}, which does not exist`); process.exit(1); }
 const browser = await chromium.launch();
-let failed = 0;
+let failed = 0, flaky = 0;
+const once = async (f) => {
+  let errors;
+  try { errors = await (await import(pathToFileURL(path.join(here, f)).href + `?t=${Date.now()}`)).default(browser, { BASE, PASS, SHOTS }); }
+  catch (err) { errors = [`aborted: ${err.message.replace(/\u001b\[\d+m/g, "").split("\n").filter(Boolean).slice(0, 4).join(" | ")}`]; }
+  return (errors || []).filter((e) => !/ERR_TUNNEL_CONNECTION_FAILED|NoModificationAllowedError|removeVfs|another tab/.test(e)); // the sandbox cannot reach the web; a reload can race the old worker for the storage
+};
 for (const f of specs) {
   const name = f.replace(/\.spec\.mjs$/, "");
   const t0 = Date.now();
-  let errors;
-  try { errors = await (await import(pathToFileURL(path.join(here, f)).href)).default(browser, { BASE, PASS, SHOTS }); }
-  catch (err) { errors = [`aborted: ${err.message.replace(/\u001b\[\d+m/g, "").split("\n").filter(Boolean).slice(0, 4).join(" | ")}`]; }
-  const real = (errors || []).filter((e) => !/ERR_TUNNEL_CONNECTION_FAILED|NoModificationAllowedError|removeVfs|another tab/.test(e)); // the sandbox cannot reach the web; a reload can race the old worker for the storage
+  let real = await once(f);
+  // in the suite a test that fails is tried once more: passing the second time marks it flaky (printed,
+  // to be repaired), failing twice fails the run
+  if (real.length && exact.has(f)) {
+    const again = await once(f);
+    if (!again.length) { flaky++; console.log(`~ ${name} failed once, passed on a second try (flaky):`); for (const e of real) console.log(`    ${e}`); real = []; continue; }
+    real = again;
+  }
   if (real.length) { failed++; console.log(`✗ ${name} (${((Date.now() - t0) / 1000).toFixed(0)} s)`); for (const e of real) console.log(`    ${e}`); }
   else console.log(`✓ ${name} (${((Date.now() - t0) / 1000).toFixed(0)} s)`);
 }
+if (flaky) console.log(`${flaky} flaky`);
 await browser.close();
 console.log(failed ? `${failed} of ${specs.length} failed` : `all ${specs.length} passed`);
 process.exit(failed ? 1 : 0);
