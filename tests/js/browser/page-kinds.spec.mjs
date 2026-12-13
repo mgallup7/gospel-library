@@ -131,9 +131,10 @@ export default async function run(browser, { BASE, PASS }) {
           const b = await mark.boundingBox();
           if (b) {
             await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+            const at = await page.evaluate(([x, y]) => { const e = document.elementFromPoint(x, y); const n = (e) => e ? e.tagName.toLowerCase() + [...e.classList].slice(0, 2).map((c) => "." + c).join("") : "nothing"; return `${n(e)} in ${n(e?.parentElement)}`; }, [b.x + b.width / 2, b.y + b.height / 2]);
             await page.waitForTimeout(1000);
-            const shown = await page.evaluate(() => !document.querySelector("#sheet").hidden && !!document.querySelector(".fn-page"));
-            check(shown, `${where}: a tap on a footnote marker should open its pop-up`);
+            const state = await page.evaluate(() => ({ sheet: !document.querySelector("#sheet").hidden, pages: document.querySelectorAll(".fn-page").length, hash: location.hash.replace(/[^a-z=&0-9_-]/gi, "").slice(0, 60) }));
+            check(state.sheet && state.pages, `${where}: a tap on a footnote marker should open its pop-up (tapped ${at}; ${JSON.stringify(state)})`);
             await page.evaluate(() => GL.hideSheet?.()); await page.waitForTimeout(300);
           }
         }
