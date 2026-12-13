@@ -100,6 +100,20 @@ export default async function run(browser, { BASE, PASS }) {
       await page.waitForTimeout(700);
       await page.evaluate(() => GL.releasePlace?.());
       opened++;
+      if (opened === 1) {
+        // first, prove the rules can see a fault: plant one of each in the page, measure, take them out
+        const planted = await page.evaluate(async ({ measure, id }) => {
+          const f = new Function(`return (${measure})`)();
+          const box = document.createElement("div"); box.className = "probe";
+          box.innerHTML = `<p class="probe-wide" style="width:3000px">x</p><p class="probe-gap" style="margin:10px 0">x</p><p class="probe-gap" style="margin:10px 0">x</p><p class="probe-gap" style="margin:50px 0 10px">x</p><p class="probe-over" style="margin:0">x</p><p class="probe-over" style="margin:-20px 0 0">x</p><p class="probe-faint" style="color:var(--paper)">x</p><p class="probe-tiny" style="font-size:6px">x</p>`;
+          document.querySelector("#reader .doc").append(box);
+          const m = await f(id);
+          box.remove();
+          const has = (a) => a.some((x) => x.includes("probe"));
+          return { wide: has(m.wide), over: has(m.overlaps), gap: has(m.uneven), faint: has(m.faint), tiny: m.smallestAt.includes("probe") };
+        }, { measure: measure.toString(), id: p.id });
+        for (const [k, v] of Object.entries(planted)) check(v, `the rules should catch a planted fault: ${k}`);
+      }
       const m = await page.evaluate(measure, p.id);
       check(m.textShown >= 0.85, `${where}: ${Math.round((1 - m.textShown) * 100)}% of the page's words are not shown`);
       check(!m.wide.length, `${where}: wider than the screen: ${m.wide.slice(0, 4).join(", ")}${m.paneWide ? ` (the page scrolls sideways by ${m.paneWide} px)` : ""}`);
@@ -113,11 +127,12 @@ export default async function run(browser, { BASE, PASS }) {
       if (shape === "phone" && p.kinds.includes("notes")) {
         const mark = page.locator("#reader .doc a.study-note-ref").first();
         if (await mark.count()) {
-          await mark.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+          await page.evaluate(() => document.querySelector("#reader .doc a.study-note-ref").scrollIntoView({ block: "center" })); await page.waitForTimeout(600);
           const b = await mark.boundingBox();
           if (b) {
             await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
-            const shown = await page.waitForSelector(".fn-page:not([inert])", { state: "visible", timeout: 4000 }).then(() => true, () => false);
+            await page.waitForTimeout(1000);
+            const shown = await page.evaluate(() => !document.querySelector("#sheet").hidden && !!document.querySelector(".fn-page"));
             check(shown, `${where}: a tap on a footnote marker should open its pop-up`);
             await page.evaluate(() => GL.hideSheet?.()); await page.waitForTimeout(300);
           }
@@ -167,12 +182,16 @@ async function measure(id) {
       const across = Math.min(a.right, b.right) - Math.max(a.left, b.left) > 4;
       if (across && b.top < a.bottom - 2) overlaps.push(`${name(kids[i])} over ${name(kids[i - 1])} by ${Math.round(a.bottom - b.top)} px`);
       const k = name(kids[i - 1]) === name(kids[i]) ? name(kids[i]) : null;
-      if (k && across) { if (!gaps.has(k)) gaps.set(k, []); gaps.get(k).push(Math.round(b.top - a.bottom)); }
+      if (k && across) { if (!gaps.has(k)) gaps.set(k, []); gaps.get(k).push({ g: Math.round(b.top - a.bottom), a: kids[i - 1], b: kids[i] }); }
     }
     for (const [k, g] of gaps) {
       if (g.length < 2) continue;
-      const lo = Math.min(...g), hi = Math.max(...g);
-      if (hi - lo > 4) uneven.push(`${k} gaps ${lo}..${hi} px`);
+      const v = g.map((x) => x.g).sort((x, y) => x - y), mid = v[Math.floor(v.length / 2)];
+      if (v[v.length - 1] - v[0] <= 4) continue;
+      // say what is odd about the odd gap (margins, what the blocks start with, an empty block), not what they say
+      const odd = g.find((x) => Math.abs(x.g - mid) > 4) || g[0];
+      const about = (e) => { const s = cs(e); const f = e.firstElementChild; return `mt ${parseFloat(s.marginTop)} mb ${parseFloat(s.marginBottom)} pt ${parseFloat(s.paddingTop)}${f ? ` first ${name(f)}` : ""}${e.textContent.trim() ? "" : " empty"}${e.lastElementChild && e.lastElementChild.tagName === "BR" ? " ends br" : ""}`; };
+      uneven.push(`${k} gaps ${v[0]}..${v[v.length - 1]} px, usual ${mid}, odd ${odd.g} between [${about(odd.a)}] and [${about(odd.b)}]`);
     }
     if (overlaps.length > 6 && uneven.length > 6) break;
   }
