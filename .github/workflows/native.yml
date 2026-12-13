@@ -6,7 +6,9 @@
 #            app logs on its setup screen, to prove the web view can load the app's modules and keep
 #            the library on the device. It signs nothing: the build for real devices is made on a
 #            Mac in Xcode, with the owner's Apple account.
-# Neither job touches the library, the site, or any secret.
+#   unit, regression: the checks that must pass first (below). The regression job opens the
+#            published library with its passphrase and prints numbers and test names only.
+# The build jobs touch neither the library, the site, nor the passphrase.
 name: Native apps
 
 on:
@@ -23,7 +25,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The checks that must pass before a build leaves: the unit tests, and the regression suite in
+  # WebKit against the published library (tests/js/browser/suite.txt). A failure stops TestFlight and
+  # the Android file; the simulator check still runs, to say whether the shell itself is sound.
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests
+        run: |
+          pip install -q -r requirements.txt "pytest>=8" onnx
+          node --test tests/js/*.test.mjs
+          python3 -m pytest -q tests/test_library.py
+
+  regression:
+    uses: ./.github/workflows/webkit.yml
+    with:
+      specs: "@suite"
+    secrets:
+      LIBRARY_PASSPHRASE: ${{ secrets.LIBRARY_PASSPHRASE }}   # to open the published library; nothing else
+
   android:
+    needs: [unit, regression]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -208,7 +238,7 @@ jobs:
   # cloud-managed one, so no certificate or password is kept here. Without the secrets the job
   # says so and stops, green.
   testflight:
-    needs: ios
+    needs: [ios, unit, regression]
     # only what is on main goes to people's devices: a branch run by hand stops at the simulator check
     if: github.ref == 'refs/heads/main'
     runs-on: macos-latest

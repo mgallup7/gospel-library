@@ -14,6 +14,16 @@ on:
   push:
     branches-ignore: [main, state, "test-slice*"]
     paths: ["web/**", "tests/js/browser/**", ".github/workflows/webkit.yml"]
+  # native.yml calls it before a build goes to TestFlight or Android: a failure stops the build
+  workflow_call:
+    inputs:
+      specs:
+        type: string
+        required: false
+        default: "@suite"
+    secrets:
+      LIBRARY_PASSPHRASE:
+        required: true
   workflow_dispatch:
     inputs:
       specs:

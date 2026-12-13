@@ -104,6 +104,10 @@ Working:
    The version he hears about is that number (v85).
 3. Run before merging: `node --test tests/js/*.test.mjs`, `python3 -m pytest -q
    tests/test_library.py`, and the browser tests that touch what changed (section 5).
+   Pushing a work branch that touches `web/` starts the regression suite in WebKit by
+   itself (`webkit.yml`, `@suite`); it must be green before merging. On `main`,
+   `native.yml` runs the unit tests and the same suite first, and a failure stops
+   TestFlight and the Android file (about 30 minutes added to a ship).
 4. Merge to `main` and push. That starts `native.yml` by itself. Start the website
    publish by hand:
    `gh api -X POST repos/OWNER/REPO/actions/workflows/sync.yml/dispatches -f ref=main -f "inputs[jsp_minutes]=1" -f "inputs[embed_minutes]=1"`
@@ -151,7 +155,19 @@ Layers:
   `GOSPEL_VERBOSE`. Specs fill `div.setup input` with the passphrase and wait for
   `#homeBody .shelf-grid`. Use `hasTouch` and real `page.touchscreen.tap`. Viewports:
   393x852 (iPhone), 1180x820 and 820x1180 (iPad).
-- WebKit on GitHub: `webkit.yml` (input `specs`) runs specs in Safari's engine on a Mac
+- The test library and the regression suite. `page-kinds` walks every collection in the
+  library, keeps about 53 pages that between them hold every kind of block (each
+  collection; verses, footnotes, hymns with and without a chorus or closing note, poetry,
+  pictures, tables, lists, quotations, headings; and every distinct tag and class seen in
+  a 216-page sample) and opens each on a phone and an iPad, light and dark (Playwright's
+  `emulateMedia`). Rules: nothing wider than the screen, no block over the one before,
+  even spacing in runs of one kind, contrast 3:1 or more, text 10 px or more, no hidden
+  words, no broken picture, a footnote tap opens the pop-up. It first plants one fault of
+  each kind and fails if a rule misses it. Faults judged not worth failing a ship sit in
+  its `KNOWN` list and are printed every run. `tests/js/browser/suite.txt` lists the
+  specs that must pass (`run.mjs @suite`): on 13 Dec 2026 the 27 of 73 that passed in
+  WebKit against the real library. Repair a failing spec, then add it there.
+- WebKit on GitHub: `webkit.yml` (input `specs`, default `@suite`) runs specs in Safari's engine on a Mac
   against the real published library. It is the closest thing to the devices available
   without them. It does not reproduce real-finger behaviour (momentum, the system
   keyboard). Several older specs fail there for test reasons (`reader`, `trail`,
@@ -281,7 +297,9 @@ Waiting on his decision (from the footnote panel, not built):
 2. A "Back to Alma 32:13" control from the second hop, and Back naming the verse.
 3. "Open beside" as the main button on an iPad in landscape.
 
-Open work not asked for yet: repair the older failing specs and the flaky ones; move the
+Open work not asked for yet: repair the 44 specs that fail in WebKit against the real
+library (most were written for the old bench and Chromium) and add them to `suite.txt`;
+the flaky ones; move the
 iOS build to the iOS 27 SDK before April 2027; a Back the thumb can reach on the phone, or
 the edge swipe (`allowsBackForwardNavigationGestures` is not turned on natively); keep
 the old page on screen while the next one loads, in place of "Opening…".
