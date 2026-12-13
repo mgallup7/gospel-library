@@ -15,7 +15,7 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     const picks = await page.evaluate(async () => {
       const { hymns } = await GL.api("hymns", {});
       const kinds = { chorus: [], plain: [], note: [], below: [] };
-      const want = new Set(["2", "1211"]);
+      const want = new Set([2, 1211]);
       const out = [];
       for (const h of hymns) {
         const d = await GL.api("doc", { id: h.id });
@@ -23,7 +23,7 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
         const poetry = r.querySelector("figure.music > .poetry");
         if (!poetry) continue;
         const kind = r.querySelector("figure.music > .poetry ~ p") ? "note" : poetry.querySelector(".verses-below-the-music") ? "below" : poetry.querySelector(".chorus") ? "chorus" : "plain";
-        if (want.has(String(h.subtitle)) || kinds[kind].length < 3) { kinds[kind].push(h.id); out.push({ id: h.id, num: String(h.subtitle), kind }); }
+        if (want.has(h.n) || kinds[kind].length < 3) { kinds[kind].push(h.id); out.push({ id: h.id, num: h.n, kind, below: !!poetry.querySelector(".verses-below-the-music") }); }
       }
       return out;
     });
@@ -33,7 +33,7 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
       await page.waitForSelector("#reader:not([hidden]) .doc figure.music .poetry"); await page.waitForTimeout(500);
       const m = await page.evaluate(() => {
         const fig = document.querySelector("#reader .doc figure.music");
-        const line = fig.querySelector(".poetry p.line").getBoundingClientRect().height;
+        const line = parseFloat(getComputedStyle(fig.querySelector(".poetry p.line")).lineHeight);
         const blocks = [...fig.querySelectorAll(".poetry .stanza, .poetry .chorus")];
         const gaps = [];
         for (let i = 1; i < blocks.length; i++) {
@@ -47,7 +47,7 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
         return { line: Math.round(line), gaps, label, noteGap };
       });
       const tag = `${name} hymn ${p.num} (${p.kind})`;
-      const below = p.kind === "below" ? 1 : 0; // the rule before the verses below the music adds one larger gap
+      const below = p.below ? 1 : 0; // the rule before the verses below the music adds one larger gap
       const usual = m.gaps.slice().sort((a, b) => a - b)[0];
       check(m.gaps.every((g) => g >= m.line * 0.6), `${tag}: a clear gap before every verse and chorus (${JSON.stringify(m)})`);
       check(m.gaps.filter((g) => Math.abs(g - usual) > 2).length <= below, `${tag}: the gaps are even (${JSON.stringify(m.gaps)})`);
