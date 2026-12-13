@@ -26,6 +26,7 @@ search-fuzz
 websearch
 words4
 tiles-legend
+orig-line
 import-words
 ask-set
 

@@ -151,3 +151,35 @@ test("meaningsOf lists what a word can mean, from a Greek and a Hebrew entry", a
   const pistis = "<b>πίστις</b>, -εως, ἡ <BR /> __1. in active sense, <b>faith, belief, trust, confidence</b>, <BR /> __2. In passive sense, <BR />__(a) <b>fidelity, faithfulness</b>: <BR /> __(b) <b>plighted faith, a pledge</b> of fidelity";
   assert.deepEqual(meaningsOf(pistis, "faith"), ["faith", "belief", "trust", "confidence", "fidelity", "faithfulness", "plighted faith", "a pledge"]);
 });
+
+// The line above the tiles: Isaiah 53:10 and John 1:1 as STEP gives them.
+import { literalLine } from "../../web/lib/step.js";
+const read = (runs) => runs.map((r) => (r.supplied ? `*${r.text}*` : r.text)).join("");
+
+test("literalLine reads a Hebrew verse across, left to right", () => {
+  const isa = [
+    ["וַיהוָ֞ה", "and Yahweh", "HC/Npt"], ["חָפֵ֤ץ", "he desired", "HVqp3ms"], ["דַּכְּאוֹ֙", "to crush him", "HVpcc/Sp3ms"],
+    ["הֶֽחֱלִ֔י", "he made [him] sick", "HVhp3ms"], ["אִם־", "if", "HTc"], ["תָּשִׂ֤ים", "it will make", "HVqi3fs"],
+    ["אָשָׁם֙", "a guilt offering", "HNcmsa"], ["נַפְשׁ֔וֹ", "self his", "HNcfsc/Sp3ms"], ["יִרְאֶ֥ה", "he will see", "HVqi3ms"],
+    ["זֶ֖רַע", "offspring", "HNcmsa"], ["יַאֲרִ֣יךְ", "he will prolong", "HVhi3ms"], ["יָמִ֑ים", "days", "HNcmpa"],
+    ["וְחֵ֥פֶץ", "and [the] pleasure of", "HC/Ncmsc"], ["יְהוָ֖ה", "Yahweh", "HNpt"], ["בְּיָד֥וֹ", "in hand his", "HR/Ncbsc/Sp3ms"],
+    ["יִצְלָֽח׃", "it will prosper", "HVqi3ms"],
+  ].map(([word, gloss, morph]) => ({ word, gloss, morph, flags: "L" }));
+  assert.equal(read(literalLine(isa, { lang: "he", book: "isaiah" })),
+    "And Yahweh he desired to crush him he made *him* sick, if it will make a guilt offering his self, he will see offspring he will prolong days; and *the* pleasure of Yahweh in his hand it will prosper.");
+});
+
+test("literalLine leaves out what English does not say, and joins -ward", () => {
+  const ws = [["אֶת", "<obj.>", "HTo"], ["צָפ֣וֹנָה", "north -ward", "HNcbsa/Sd"], ["מֵימֵ֥י", "rest<s>", "HNcmpc"]]
+    .map(([word, gloss, morph]) => ({ word, gloss, morph }));
+  assert.equal(read(literalLine(ws, { lang: "he" })), "Northward rest.");
+  assert.equal(read(literalLine([{ word: "שְׁמַיָּא", gloss: "heavens the", morph: "ANcmpd/Ta" }], { lang: "he" })), "The heavens.");
+  assert.deepEqual(literalLine([], { lang: "he" }), []);
+});
+
+test("literalLine keeps the Greek's own punctuation and drops words the KJV's Greek lacks", () => {
+  const jn = [["Ἐν", "In [the]"], ["ἀρχῇ", "beginning"], ["ἦν", "was"], ["ὁ", "the"], ["λόγος,", "Word,"], ["καὶ", "and"], ["ὁ", "the"],
+    ["λόγος", "Word"], ["ἦν", "was"], ["πρὸς", "with"], ["τὸν", "<the>"], ["θεόν,", "God,"]].map(([word, gloss]) => ({ word, gloss, flags: "NKO" }));
+  jn.push({ word: "ἰδού", gloss: "behold", flags: "N" });
+  assert.equal(read(literalLine(jn, { lang: "gr", book: "john" })), "In *the* beginning was the Word, and the Word was with God,");
+});

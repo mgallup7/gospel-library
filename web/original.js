@@ -2,7 +2,7 @@
    verses, each with its transliteration, meaning, grammar and Strong's number,
    and the lexicon behind the numbers. Data: STEP Bible, Tyndale House,
    Cambridge (CC BY 4.0), www.STEPBible.org. */
-import { foldGlosses, exampleOf, grammarMeaning, outlineOf, meaningsOf } from "./lib/step.js";
+import { foldGlosses, exampleOf, grammarMeaning, outlineOf, meaningsOf, literalLine } from "./lib/step.js";
 
 (() => {
   "use strict";
@@ -87,6 +87,7 @@ import { foldGlosses, exampleOf, grammarMeaning, outlineOf, meaningsOf } from ".
         ? "Each tile is one Hebrew word in the order of the Hebrew (right to left): the word with its vowel points and accents, how it sounds, and what it means here. Tap a tile for its dictionary entry, its grammar in plain words, and every verse that uses it."
         : "Each tile is one Greek word in the order of the Greek: the word with its accents, how it sounds, and what it means here. Tap a tile for its dictionary entry, its grammar in plain words, and every verse that uses it." }),
       el("ul", { class: "legend" }, [
+        item("The line above the tiles", `reads the verse across, left to right, from the tiles' own meanings, in the ${he ? "Hebrew" : "Greek"} word order. It is word for word, not a translation. Words in italics were supplied by the glossers, as the KJV's italics are by its translators.${he ? " Its commas and semicolons come from the Hebrew's accent marks, which divide each verse." : " A word the KJV translators' Greek does not have (a faded tile) is left out of it."}`),
         he ? item("Capital letter", "in the sound marks the stressed syllable: be.re.Shit is stressed on its last syllable, ba.Ra' on its second; dots divide the syllables.") : item("(Sound)", "is a plain transliteration; stress follows the Greek accent on the word itself."),
         he ? item("' and ch", "in the sound: an apostrophe stands for aleph or ayin, letters English has no sound for (a catch in the throat): 'E.lo.Him, God; 'al, at. “ch” (and “kh”) is the rough sound in Scottish “loch”: che.sed, me.nu.Chot.") : null,
         he ? item("Word order", "the meaning follows the Hebrew piece by piece, and a Hebrew word carries its little words with it: “and”, “the” or “in” at the front, “my”, “your” or “his” at the end. So “[is] shepherd my” (Psalm 23:1) is “is my shepherd”, and “he leads me” is one word.")
@@ -173,6 +174,11 @@ import { foldGlosses, exampleOf, grammarMeaning, outlineOf, meaningsOf } from ".
     const wrap = el("div", { class: `orig ${he ? "he" : "gr"}${isTitle ? " orig-title-block" : ""}`, dir: he ? "rtl" : "ltr", lang: langAttr(v.lang) });
     if (isTitle) wrap.append(el("div", { class: "orig-label", dir: "ltr", lang: "en", text: "Title, as the Hebrew counts it (verse 0)" }));
     if (aramaic) wrap.append(el("div", { class: "orig-label", dir: "ltr", lang: "en", text: "Aramaic" }));
+    // The verse read across in English, word for word, left to right (lib/step.js), and for the
+    // Hebrew a cue that the tiles below run the other way.
+    const runs = literalLine(v.words, { lang: v.lang, book: data && data.book });
+    if (runs.length) wrap.append(el("p", { class: "orig-line", dir: "ltr", lang: "en" }, runs.map((r) => (r.supplied ? el("i", { text: r.text }) : document.createTextNode(r.text)))));
+    if (he) wrap.append(el("div", { class: "orig-cue", dir: "ltr", lang: "en", "aria-hidden": "true", text: `${aramaic ? "Aramaic" : "Hebrew"} order: read the words right to left \u2190` }));
     for (const w of v.words) {
       const tile = el("button", { type: "button", class: "ow" + variantClass(w, v.lang), title: `${w.translit || ""} ${w.strongs || ""}`.trim(), onclick: () => wordSheet(w, v, data) }, [
         el("span", { class: "w", text: w.word }),

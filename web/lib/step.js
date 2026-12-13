@@ -146,3 +146,74 @@ export function meaningsOf(definition, gloss = "") {
   add(gloss.replace(/:/g, ","));
   return out.slice(0, 14);
 }
+
+// ---- a verse read across, word for word ----------------------------------------------
+// The tiles give each word's meaning in the order of the original. literalLine strings those
+// meanings into one left-to-right line an English reader can follow: "And Yahweh he desired to
+// crush him, he made him sick", with the words the glossers supplied set apart (KJV-style
+// italics). It is not a translation: the order stays the Hebrew's or the Greek's. Only small,
+// sure changes are made:
+// - a Hebrew noun's ending "his", "my", "your" moves in front of it ("in hand his" -> "in his
+//   hand"), when the grammar code says the ending is a pronoun on a noun;
+//   Aramaic's "the" at the end of a word moves the same way ("heavens the" -> "the heavens");
+// - <angle-bracket> notes (a Hebrew form English does not say, <obj.>, <the>) are left out;
+// - the Hebrew's own accents give the pauses: the verse's main break (atnach) a semicolon, the
+//   lesser ones (zaqef, segolta; in Psalms, Proverbs and Job the ole veyored) a comma;
+// - a Greek word the KJV translators' text does not have (NA28 only) is left out.
+const POSSESSIVE = new Set(["my", "your", "his", "her", "its", "our", "their", "thy", "thine"]);
+const FRONT = new Set(["and", "but", "or", "then", "so", "the", "in", "on", "at", "to", "for", "from", "with", "like", "as", "when", "if", "upon", "into", "by", "according", "toward", "towards", "because", "that", "how"]);
+const POETIC = new Set(["psalms", "proverbs", "job"]);
+const ATNACH = "֑";
+const PROSE_PAUSE = /[֒֔֕]/;  // segolta, zaqef qatan, zaqef gadol
+const POETIC_PAUSE = /֫/;               // ole (of ole veyored)
+
+// "in hand his" with HR/Ncbsc/Sp3ms -> "in his hand"
+function possessiveFirst(gloss, morph) {
+  const words = gloss.split(" ");
+  const segs = String(morph || "").replace(/^[HA]/, "").split("/");
+  const end = segs[segs.length - 1];
+  const aramaicThe = /^Ta/.test(end) && /^A/.test(String(morph));
+  if (segs.length < 2 || !(/^Sp/.test(end) || aramaicThe)) return gloss;
+  const core = segs.slice(0, -1).filter((s) => !/^S/.test(s));
+  const main = core[core.length - 1] || "";
+  if (!(/^[NA]/.test(main) || /^V.r/.test(main))) return gloss;
+  const last = words[words.length - 1];
+  if (words.length < 2 || !(aramaicThe ? last.toLowerCase() === "the" : POSSESSIVE.has(last.toLowerCase()))) return gloss;
+  const lead = core.length - 1;   // the little words in front: "and", "in", "the"
+  let at = 0;
+  while (at < words.length - 2 && at < lead + 1 && FRONT.has(words[at].replace(/[[\]<>]/g, "").toLowerCase())) at++;
+  if (at < lead) return gloss; // the gloss does not line up with the code: leave it as STEP wrote it
+  return [...words.slice(0, at), last, ...words.slice(at, -1)].join(" ");
+}
+
+/** One verse's words -> [{ text, supplied }] runs for a left-to-right line, or [] when there is nothing to say. */
+export function literalLine(words, { lang = "he", book = "" } = {}) {
+  const he = lang === "he";
+  const poetic = POETIC.has(book);
+  const pieces = [];
+  const list = (words || []).filter((w) => !(lang === "gr" && w.flags && !/[kK]/.test(w.flags)));
+  list.forEach((w, i) => {
+    let g = String(w.gloss || "").replace(/\s+/g, " ").trim();
+    if (he) g = possessiveFirst(g, w.morph);
+    g = g.replace(/\s+-(?=[a-z])/g, "").replace(/<[^>]*>/g, " ").replace(/\[\s*\]/g, " ").replace(/\s+/g, " ").trim();
+    if (!g) return;
+    if (he && i < list.length - 1 && !/[.,;:?!]$/.test(g)) {
+      const word = String(w.word || "");
+      if (word.includes(ATNACH)) g += ";";
+      else if ((poetic ? POETIC_PAUSE : PROSE_PAUSE).test(word)) g += ",";
+    }
+    pieces.push(g);
+  });
+  if (!pieces.length) return [];
+  let text = pieces.join(" ").replace(/\s+([,;:.?!])/g, "$1").replace(/([,;])(?=[,;])/g, "");
+  text = text.replace(/^(\[?)(\p{Ll})/u, (m, b, c) => b + c.toUpperCase());
+  if (he && !/[.?!]["”’)\]]*$/.test(text)) text = text.replace(/[,;:]$/, "") + ".";
+  // the supplied words, in [brackets], become their own runs
+  const runs = [];
+  for (const part of text.split(/(\[[^\]]*\])/)) {
+    if (!part) continue;
+    const supplied = /^\[.*\]$/.test(part);
+    runs.push({ text: supplied ? part.slice(1, -1) : part, supplied });
+  }
+  return runs;
+}

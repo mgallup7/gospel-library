@@ -1553,6 +1553,9 @@ a.toast-action { display: inline-flex; align-items: center; }
 .orig .ow.not-kjv .w { opacity: .55; }
 .orig .ow.qere .w, .orig .ow.restored .w { text-decoration: underline dotted var(--ink-3); text-underline-offset: 4px; }
 .orig-label { width: 100%; font-size: var(--ui-11); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); margin: 0 2px 2px; }
+.orig-line { width: 100%; margin: 0 2px 4px; font-family: var(--serif); font-size: .95em; line-height: 1.45; color: var(--ink); text-align: left; }
+.orig-line i { color: var(--ink-2); }
+.orig-cue { width: 100%; margin: 0 2px 2px; font-size: var(--ui-11); color: var(--ink-2); text-align: right; }
 .orig-credit { font-family: var(--sans); font-size: var(--ui-12); color: var(--ink-3); margin: 1.6em 0 0; }
 .with-orig p.verse { margin-bottom: .35em; }
 
