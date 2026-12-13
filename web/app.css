@@ -2000,8 +2000,12 @@ body.presenting .fs-out { display: none; }
 .doc figure.music { margin-top: .6em; }
 .doc figure.music > .label { font-style: italic; color: var(--ink-2); margin-bottom: 1em; }
 .doc figure.music .poetry p.line { margin: 0 0 .1em; line-height: 1.42; }
-.doc figure.music .stanza { margin: 0 0 1.15em; }
-.doc figure.music .stanza + .stanza { margin-top: 0; }
+/* a verse and a chorus are each a block with the same clear gap after it, so the next verse never
+   runs on from a chorus; the chorus's own "[Chorus]" sits on the line above its words, not apart */
+.doc figure.music .stanza, .doc figure.music .chorus { margin: 0 0 1.15em; }
+.doc figure.music .chorus > p.label { margin: 0 0 .1em; line-height: 1.42; font-style: italic; color: var(--ink-2); }
+/* the note on the hymn under its words (the newer book): set apart from the last verse, as a note */
+.doc figure.music > .poetry ~ p { margin: 1.4em 0 .6em; font-size: .9em; line-height: 1.5; color: var(--ink-2); }
 .doc figure.music .stanza .verse-number { font-size: .86em; color: var(--ink); }
 .doc figure.music .verses-below-the-music { margin-top: 1.3em; padding-top: 1.15em; border-top: 1px solid var(--rule); }
 .toc-row.hymn .hymn-bare { display: block; font: var(--ui-12) var(--sans); color: var(--ink-3); margin-top: 2px; }
