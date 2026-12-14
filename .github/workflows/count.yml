@@ -16,6 +16,10 @@ on:
         description: "Words to count (comma-separated); each also counts its verb forms and its whole family (invite: invitation)"
         required: true
         default: "help,invite"
+      pages:
+        description: "Optional: page addresses to fetch directly into the first collection, for when its table of contents cannot be read (comma-separated, e.g. /manual/preach-my-gospel-2023/03-chapter-1)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -38,6 +42,39 @@ jobs:
         env:
           COLLECTIONS: ${{ inputs.collections }}
         run: python -m gospel_library sync --collections "$COLLECTIONS" --recheck 0
+
+      # A fresh library reads each book's table of contents first. When that cannot be read,
+      # the pages can be named here instead; each is fetched the way the sync fetches a page.
+      - name: Fetch the pages given by address
+        if: inputs.pages != ''
+        env:
+          COLLECTIONS: ${{ inputs.collections }}
+          PAGES: ${{ inputs.pages }}
+        run: |
+          python - <<'PY'
+          import os, sys
+          from gospel_library import config
+          from gospel_library.db import Store
+          from gospel_library.fetch import Fetcher
+          from gospel_library.sync import Syncer
+
+          slug = os.environ["COLLECTIONS"].split(",")[0].strip()
+          coll = next(c for c in config.COLLECTIONS if c["slug"] == slug)
+          store = Store()
+          syncer = Syncer(store, Fetcher())
+          cid = store.collection_id(coll["slug"], coll["title"], coll["kind"], 0)
+          failed = 0
+          for uri in (p.strip() for p in os.environ["PAGES"].split(",")):
+              if not uri:
+                  continue
+              try:
+                  print(f"{uri}: {syncer.fetch_one(uri, cid=cid, book_id=None, node=None)}")
+              except Exception as exc:  # noqa: BLE001 - name the page, then stop below
+                  failed += 1
+                  print(f"{uri}: failed ({type(exc).__name__})")
+          store.close()
+          sys.exit(1 if failed else 0)
+          PY
 
       - name: Count
         shell: bash

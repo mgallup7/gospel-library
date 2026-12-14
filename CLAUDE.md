@@ -62,7 +62,8 @@ Gospel Library, Logos), not a good web page. Design and workflow lead.
   - `recover.yml`: restores saved state from the last published copy. `probe.yml`: one-off
     probes.
   - `count.yml`: by hand. How often words appear in a collection (inputs `collections`,
-    `words`): fetches it fresh, runs `bin/count-words.py`, prints numbers only (the word
+    `words`, and `pages` for page addresses to fetch when the table of contents cannot be
+    read): fetches it fresh, runs `bin/count-words.py`, prints numbers only (the word
     itself, its verb forms, its whole family, per page by address). Dispatch it with the
     same REST call as `sync.yml` (section 4).
 
@@ -305,6 +306,13 @@ Waiting on his decision (from the footnote panel, not built):
    first reopens the pop-up. Proposed: reopen it only on the page where the chase began.
 2. A "Back to Alma 32:13" control from the second hop, and Back naming the verse.
 3. "Open beside" as the main button on an iPad in landscape.
+
+Found 14 Dec 2026, not yet looked into: on a fresh library the sync could not read Preach
+My Gospel's table of contents (the page held no `window.__INITIAL_STATE__`, and the
+content-API fallback found no pages), so it fetched nothing. The nightly job runs on saved
+tables of contents and re-checks pages by the content API, which still works; a book or
+conference whose table of contents has to be read fresh may not come in until this is
+fixed. Check a new conference (April 2027) against it.
 
 Open work not asked for yet: repair the 44 specs that fail in WebKit against the real
 library (most were written for the old bench and Chromium) and add them to `suite.txt`;
