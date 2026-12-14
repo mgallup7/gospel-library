@@ -62,10 +62,11 @@ Gospel Library, Logos), not a good web page. Design and workflow lead.
   - `recover.yml`: restores saved state from the last published copy. `probe.yml`: one-off
     probes.
   - `count.yml`: by hand. How often words appear in a collection (inputs `collections`,
-    `words`, and `pages` for page addresses to fetch when the table of contents cannot be
-    read): fetches it fresh, runs `bin/count-words.py`, prints numbers only (the word
-    itself, its verb forms, its whole family, per page by address). Dispatch it with the
-    same REST call as `sync.yml` (section 4).
+    `words`, and `pages`: page addresses to fetch with `bin/fetch-pages.py` in place of
+    reading the table of contents, from the content API or else the page itself): runs
+    `bin/count-words.py`, prints numbers only (the word itself, its verb forms, its whole
+    family, per page by address). Dispatch it with the same REST call as `sync.yml`
+    (section 4).
 
 ## 3. The owner's standing rules
 
@@ -309,10 +310,12 @@ Waiting on his decision (from the footnote panel, not built):
 
 Found 14 Dec 2026, not yet looked into: on a fresh library the sync could not read Preach
 My Gospel's table of contents (the page held no `window.__INITIAL_STATE__`, and the
-content-API fallback found no pages), so it fetched nothing. The nightly job runs on saved
-tables of contents and re-checks pages by the content API, which still works; a book or
-conference whose table of contents has to be read fresh may not come in until this is
-fixed. Check a new conference (April 2027) against it.
+content-API fallback found no pages), and the content API answered 404 for all 20 of its
+pages. The nightly job runs on saved tables of contents and its 400 re-checks that night
+went through the API without errors, so the stored text is safe; but a book or conference
+whose table of contents has to be read fresh may not come in, and a page the API no longer
+serves is set aside as gone at its re-check (kept, not refreshed). Check a new conference
+(April 2027) against it.
 
 Open work not asked for yet: repair the 44 specs that fail in WebKit against the real
 library (most were written for the old bench and Chromium) and add them to `suite.txt`;
