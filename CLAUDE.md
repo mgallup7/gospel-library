@@ -61,6 +61,10 @@ Gospel Library, Logos), not a good web page. Design and workflow lead.
   - `slice.yml`: exports a sealed slice of the real library to a `test-slice*` branch.
   - `recover.yml`: restores saved state from the last published copy. `probe.yml`: one-off
     probes.
+  - `count.yml`: by hand. How often words appear in a collection (inputs `collections`,
+    `words`): fetches it fresh, runs `bin/count-words.py`, prints numbers only (the word
+    itself, its verb forms, its whole family, per page by address). Dispatch it with the
+    same REST call as `sync.yml` (section 4).
 
 ## 3. The owner's standing rules
 
