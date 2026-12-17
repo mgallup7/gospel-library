@@ -4,4 +4,4 @@ lxml>=5.0
 cryptography>=42
 numpy>=1.26
 onnxruntime>=1.18
-tokenizers>=0.19
+tokenizers>=0.19,<1  # 1.0 (Dec 2026) dropped BertWordPieceTokenizer, which the tests use
