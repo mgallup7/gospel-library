@@ -31,6 +31,7 @@ import-words
 ask-set
 
 # the app around the page
+duo
 modules
 newcomer
 platform

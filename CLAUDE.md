@@ -137,8 +137,17 @@ commit`, with the session's own attribution trailers.
 
 Known limits of the native shell: Capacitor's view controller does not allow overriding
 `prefersStatusBarHidden` or `prefersHomeIndicatorAutoHidden` (compile error); the status
-bar is hidden with `setStatusBarVisible(_:)` and the home indicator stays. From April 2027
-Apple requires the iOS 27 SDK; the build still uses 26.x and must move before then.
+bar is hidden with `setStatusBarVisible(_:)` and the home indicator stays. The iOS jobs run on
+GitHub's `xcode-27` machines (newest Xcode there, 27.2 on 17 Dec 2026): an app built with an
+older SDK runs on the iPhone Duo in a compatibility box (an iPhone mini's 375-point shape,
+letterboxed), and Apple requires the 27 SDK from April 2027.
+
+The iPhone Duo (foldable, Oct 2026): front screen 466 x 678 points, open screen about
+626 x 890 (both 3x). The system keeps a strip down the right edge of either screen for the
+clock, camera and Dock (84 points; `safe-area-inset-right`, top inset 0). `main` is padded by
+`--safe-right` and resets it to 0 inside the panes; bars outside `main` pad themselves. Open
+upright it gets the phone layout (under 760 wide), on its side the iPad's. The simulator
+cannot be unfolded from the command line, so only the front screen is checked in CI.
 
 ## 5. Testing, and why passing is not enough
 
@@ -181,6 +190,10 @@ Layers:
   keyboard). Several older specs fail there for test reasons (`reader`, `trail`,
   `reload-place`, `hymns` (the pad never shows), the same on `main`); compare against a `main` run before blaming a
   change.
+- iPhone Duo: `native.yml` starts the app on the Duo simulator too and fails if the page is
+  375 points wide (the compatibility box); the check line carries `vw`, `vh`, `sw`, `sh`,
+  `dpr` and `safe` [top, right, bottom, left]. The `duo` spec (in the suite) sets those insets
+  through the `--safe-*` variables and fails if any word or control sits under the strip.
 - iOS simulator: `native.yml` reads a `GL-NATIVE-CHECK {...}` line the app logs at start
   and fails the build if `fullRail` is not true. Extend that line for native-only checks.
 
@@ -279,7 +292,12 @@ code before fixing, fixes what is broken, and brings navigation changes to him a
 
 ## 9. State on 10 December 2026
 
-Shipped: web v89 (13 Dec 2026): a word-for-word line above each verse's Hebrew and Greek tiles
+Shipped: web v90 (17 Dec 2026): the iPhone Duo version: built with Xcode 27 so it fills
+both screens, words and buttons kept clear of the Duo's right-hand strip (`duo` spec), every
+orientation on the iPhone. `tokenizers` held below 1.0 (1.0 dropped `BertWordPieceTokenizer`
+and broke the unit tests).
+
+Before that: web v89 (13 Dec 2026): a word-for-word line above each verse's Hebrew and Greek tiles
 (`literalLine` in `web/lib/step.js`, test `orig-line`) and a right-to-left cue on the Hebrew.
 
 Recent work, newest first: the Hebrew and Greek line read across, built from STEP's glosses (pronoun
@@ -319,7 +337,6 @@ serves is set aside as gone at its re-check (kept, not refreshed). Check a new c
 
 Open work not asked for yet: repair the 44 specs that fail in WebKit against the real
 library (most were written for the old bench and Chromium) and add them to `suite.txt`;
-the flaky ones; move the
-iOS build to the iOS 27 SDK before April 2027; a Back the thumb can reach on the phone, or
+the flaky ones (`phone-reach` also fails on main: Alma 32 never opens); a Back the thumb can reach on the phone, or
 the edge swipe (`allowsBackForwardNavigationGestures` is not turned on natively); keep
 the old page on screen while the next one loads, in place of "Opening…".
