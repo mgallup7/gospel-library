@@ -104,8 +104,12 @@ jobs:
           path: ${{ runner.temp }}/out/library.apk
           retention-days: 30
 
+  # The iOS jobs run on GitHub's Xcode 27 machines: an app built with an older SDK runs on the
+  # iPhone Duo in a compatibility box (an iPhone mini's shape, letterboxed) instead of filling
+  # either screen. The 27.1 SDK or later fills both edge to edge; Apple also requires the 27 SDK
+  # for any upload from April 2027.
   ios:
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 45
     defaults:
       run:
@@ -166,6 +170,47 @@ jobs:
           [ -n "$line" ] || { echo "The app never reached its setup screen: a module did not load."; exit 1; }
           echo "$line" | grep -Eq 'storage[\\"]*:[\\"]*opfs' || { echo "The web view cannot keep the library on the device (storage is not opfs)."; exit 1; }
           echo "$line" | grep -Eq 'fullRail[\\"]*:[\\"]*true' || { echo "The Full screen button is not in the rail in the app's own web view."; exit 1; }
+      # The iPhone Duo: the same build started on its simulator, to read the size the web view is
+      # given. Built with the 27.1 SDK or later the page fills the screen it is on; in the
+      # compatibility box it would be given an iPhone mini's width (375 points) whatever the screen.
+      - name: Start it on the iPhone Duo and read the size of its page
+        run: |
+          set -x
+          app="$(ls -d "$RUNNER_TEMP"/dd/Build/Products/Debug-iphonesimulator/*.app | head -1)"
+          xcrun simctl list devices available | grep -i "duo" || true
+          duo="$(xcrun simctl list devices available | grep -i 'iPhone Duo' | tail -1 | grep -oE '[0-9A-F-]{36}' || true)"
+          if [ -z "$duo" ]; then
+            rt="$(xcrun simctl list runtimes available | grep -oE 'com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]+' | tail -1 || true)"
+            dt="$(xcrun simctl list devicetypes | grep -i 'iPhone Duo' | grep -oE 'com\.apple\.CoreSimulator\.SimDeviceType\.[A-Za-z0-9-]+' | head -1 || true)"
+            [ -n "$rt" ] && [ -n "$dt" ] && duo="$(xcrun simctl create "Duo check" "$dt" "$rt")"
+          fi
+          set +x
+          if [ -z "$duo" ]; then echo "No iPhone Duo simulator on this machine: the Duo check is skipped."; exit 0; fi
+          set -x
+          echo "GL_DUO=$duo" >> "$GITHUB_ENV"
+          xcrun simctl boot "$duo" || true
+          xcrun simctl bootstatus "$duo" -b
+          xcrun simctl install "$duo" "$app"
+          log="$RUNNER_TEMP/duo.log"
+          for try in 1 2 3; do
+            xcrun simctl terminate "$duo" io.github.mgallup7.library >/dev/null 2>&1 || true
+            sleep 3
+            xcrun simctl launch --console-pty "$duo" io.github.mgallup7.library > "$log" 2>&1 &
+            for i in $(seq 1 22); do grep -q "GL-NATIVE-CHECK" "$log" && break; sleep 4; done
+            grep -q "GL-NATIVE-CHECK" "$log" && break
+            echo "attempt $try: nothing from the app yet"
+          done
+          xcrun simctl terminate "$duo" io.github.mgallup7.library || true
+          set +x
+          line="$(grep -o 'GL-NATIVE-CHECK.*' "$log" | head -1 || true)"
+          echo "---- the check on the iPhone Duo ----"
+          echo "$line"
+          [ -n "$line" ] || { grep -v "^$" "$log" | cut -c1-400 | tail -40; echo "The app never reached its setup screen on the iPhone Duo."; exit 1; }
+          w="$(echo "$line" | grep -oE 'vw[\\"]*:[0-9]+' | grep -oE '[0-9]+$' || true)"
+          sw="$(echo "$line" | grep -oE 'sw[\\"]*:[0-9]+' | grep -oE '[0-9]+$' || true)"
+          echo "page width $w, screen width $sw"
+          [ -n "$w" ] && [ -n "$sw" ] || { echo "The check did not report the page and screen widths."; exit 1; }
+          [ "$w" -ne 375 ] || { echo "The page is 375 points wide: the app is in the iPhone Duo's compatibility box, not filling the screen."; exit 1; }
       # More than one window (iPad): a debug build's page asks the Windows plugin through the bridge
       # and logs GL-WINDOWS-CHECK. Started with -GLWindowsOpenTest the first window opens a second
       # one (GL-WINDOWS-SCENES 2) and the second reports what the two web views share. Then the app
@@ -229,6 +274,7 @@ jobs:
             ${{ runner.temp }}/windows.log
             ${{ runner.temp }}/windows.png
             ${{ runner.temp }}/restore.log
+            ${{ runner.temp }}/duo.log
           retention-days: 14
 
   # The iPhone and iPad app, built for real devices and sent to TestFlight. It runs only when the
@@ -241,7 +287,7 @@ jobs:
     needs: [ios, unit, regression]
     # only what is on main goes to people's devices: a branch run by hand stops at the simulator check
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-latest
+    runs-on: xcode-27
     timeout-minutes: 60
     defaults:
       run:

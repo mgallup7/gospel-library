@@ -57,9 +57,12 @@
 	<array>
 		<string>armv7</string>
 	</array>
+	<!-- every way up on the iPhone too: the iPhone Duo's open screen turns like an iPad's, and an
+	     app that shares the screen with another (Split View there) must take any orientation -->
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>

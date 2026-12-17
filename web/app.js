@@ -881,8 +881,18 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     box.append(head, lede, form, bar, msg, note);
     listPane.replaceChildren(box);
     const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    // the size the page is given and the screen's, and the safe-area insets: on the iPhone Duo a
+    // page that fills the screen proves the build is not in the compatibility box (native.yml)
+    const viewSize = () => {
+      const probe = el("div", { style: "position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)" });
+      document.body.append(probe);
+      const cs = getComputedStyle(probe), px = (k) => Math.round(parseFloat(cs[k]) || 0);
+      const safe = [px("paddingTop"), px("paddingRight"), px("paddingBottom"), px("paddingLeft")];
+      probe.remove();
+      return { vw: Math.round(innerWidth), vh: Math.round(innerHeight), sw: screen.width, sh: screen.height, dpr: devicePixelRatio, safe };
+    };
     // inside the apps (native/): one line for a build to read, saying whether this web view can keep the library
-    if (NATIVE) { try { console.log("GL-NATIVE-CHECK " + JSON.stringify({ storage: status.mode, build: window.GL_BUILD || null, home: window.GL_HOME, modelInApp: !!window.GL_MODEL_LOCAL, fullRail: !!document.querySelector("#tabs .fs-rail"), splitRail: !!document.querySelector("#tabs .bs-rail"), ready: document.readyState })); } catch (_) {} }
+    if (NATIVE) { try { console.log("GL-NATIVE-CHECK " + JSON.stringify({ storage: status.mode, build: window.GL_BUILD || null, home: window.GL_HOME, modelInApp: !!window.GL_MODEL_LOCAL, fullRail: !!document.querySelector("#tabs .fs-rail"), splitRail: !!document.querySelector("#tabs .bs-rail"), ready: document.readyState, ...viewSize() })); } catch (_) {} }
     if (status.mode !== "opfs") {
       note.textContent = NATIVE ? "This device cannot keep the library between launches, so it downloads each time the app opens."
         : "This browser cannot keep the library between visits, so it downloads each time you open the app. Adding it to the home screen fixes that on iPhone and iPad.";
