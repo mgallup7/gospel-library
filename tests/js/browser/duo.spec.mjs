@@ -13,16 +13,19 @@ const SIZES = [
 // every word and control on the screen whose right edge runs into the strip
 function under(stripW) {
   const edge = innerWidth - stripW + 1, out = [];
-  const seen = (r) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && r.right > edge && r.left < innerWidth;
+  // what a scroller or a clipping box hides past its own edge is not on the screen (the shelves to
+  // search scroll sideways in a row that ends before Filters)
+  const clipRight = (e) => { let right = Infinity; for (let n = e.parentElement; n && n !== document.body; n = n.parentElement) { const ox = getComputedStyle(n).overflowX; if (ox !== "visible") right = Math.min(right, n.getBoundingClientRect().right); } return right; };
+  const seenIn = (r, e) => r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight && Math.min(r.right, clipRight(e)) > edge && r.left < innerWidth;
   const shown = (e) => { for (let n = e; n && n.nodeType === 1; n = n.parentElement) { const cs = getComputedStyle(n); if (cs.display === "none" || cs.visibility === "hidden" || +cs.opacity === 0) return false; } return true; };
-  const name = (e) => e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (e.classList.length ? "." + [...e.classList].slice(0, 2).join(".") : "");
+  const name = (e) => (e.parentElement?.classList[0] ? e.parentElement.classList[0] + ">" : "") + e.tagName.toLowerCase() + (e.id ? "#" + e.id : "") + (e.classList.length ? "." + [...e.classList].slice(0, 2).join(".") : "");
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, { acceptNode: (t) => (t.textContent.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
   for (let t; (t = walker.nextNode());) {
     const r = document.createRange(); r.selectNodeContents(t);
-    if ([...r.getClientRects()].some(seen) && shown(t.parentElement)) out.push(name(t.parentElement));
+    if ([...r.getClientRects()].some((x) => seenIn(x, t)) && shown(t.parentElement)) out.push(name(t.parentElement));
   }
   for (const e of document.querySelectorAll("button, a[href], input, [role=button], [role=tab], svg")) {
-    if (seen(e.getBoundingClientRect()) && shown(e)) out.push(name(e));
+    if (seenIn(e.getBoundingClientRect(), e) && shown(e)) out.push(name(e));
   }
   return [...new Set(out)];
 }
