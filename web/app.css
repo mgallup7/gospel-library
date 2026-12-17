@@ -260,6 +260,12 @@ main {
   min-height: calc(100vh - var(--bar-h) - var(--safe-top) - var(--tabs-h));
 }
 .pane { min-width: 0; }
+/* A strip on the right kept by the system: the iPhone Duo's clock, camera and Dock run down the
+   right edge of either screen (84 points), and an iPhone on its side keeps its sensor housing
+   there. The panes stop short of it; inside them the strip is already taken, so their own bars
+   add only their usual margins (the head, the tab bar and the sheets lie outside and keep it). */
+main { padding-right: var(--safe-right); }
+main > .pane { --safe-right: 0px; }
 #list { padding-bottom: calc(40px + max(0px, var(--safe-bottom) - var(--tabs-h))); }
 /* The list is put back at a place by number (render's restore). A browser that shifts the
    scroll when a line fills in above (Chromium; Safari on his devices does not) moved the
@@ -653,7 +659,7 @@ main.tab-in > .pane { animation: tab-in .14s ease-out; }
 .sheet .close { z-index: 1; }
 .sheet .nm { font-family: var(--sans); font-size: var(--ui-12); font-weight: 600; color: var(--ink-2); margin-bottom: 4px; }
 .sheet a { color: var(--accent); }
-.sheet .close { position: absolute; top: 8px; right: 10px; width: 34px; height: 34px; border-radius: var(--r-ctl); color: var(--ink-2); font-size: 20px; }
+.sheet .close { position: absolute; top: 8px; right: calc(10px + var(--safe-right)); width: 34px; height: 34px; border-radius: var(--r-ctl); color: var(--ink-2); font-size: 20px; }
 @media (min-width: 760px) and (min-height: 500px) { .sheet { left: auto; width: min(560px, 62vw); border-radius: var(--r-card) 0 0 0; } }
 
 .scrim { position: fixed; inset: 0; z-index: 29; background: transparent; }
