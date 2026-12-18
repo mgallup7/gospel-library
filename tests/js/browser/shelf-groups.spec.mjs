@@ -22,7 +22,7 @@ export default async function run(browser, { BASE, PASS }) {
       const chips = [...document.querySelectorAll(".shelf-jump .chip")].filter((c) => c.offsetParent).map((c) => c.textContent.trim());
       const rows = [...document.querySelectorAll(".toc-row:not(.section)")].filter((r) => r.offsetParent);
       const wide = [...document.querySelectorAll(".shelf-jump, .toc-row")].filter((e) => e.offsetParent && e.getBoundingClientRect().right > innerWidth + 1).length;
-      const small = [...document.querySelectorAll(".shelf-jump .chip")].filter((c) => c.offsetParent && c.getBoundingClientRect().height < 34).length;
+      const small = [...document.querySelectorAll(".shelf-jump .chip")].filter((c) => c.offsetParent && c.getBoundingClientRect().height < 44).length;
       return { heads, chips, rows: rows.length, titles: rows.map((r) => r.querySelector(".t").textContent), wide, small };
     });
     console.log(`  ${name}: ${m.rows} books under ${m.heads.length} headings (${m.heads.join(" | ")}); ${held} held`);
@@ -31,7 +31,7 @@ export default async function run(browser, { BASE, PASS }) {
     check(m.rows === held, `${name}: ${m.rows} rows for ${held} books held`);
     check(new Set(m.titles).size === m.titles.length, `${name}: a title shows twice`);
     check(m.wide === 0, `${name}: ${m.wide} rows wider than the screen`);
-    check(m.small === 0, `${name}: ${m.small} chips under 34 px tall`);
+    check(m.small === 0, `${name}: ${m.small} chips under 44 px tall`);
     // the last heading's chip brings it to the top of what scrolls
     const last = page.locator(".shelf-jump .chip").last();
     await page.touchscreen.tap(...(await last.boundingBox().then((b) => [b.x + b.width / 2, b.y + b.height / 2])));
