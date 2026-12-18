@@ -37,6 +37,7 @@ newcomer
 platform
 platform-keys
 tabs
+keep-place
 stage
 undo-more
 windows

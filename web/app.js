@@ -1707,24 +1707,59 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     }
   }
 
+  // A place in a shelf brought into view as the shelf opens: about a third of the way down the
+  // list (the pane on an iPad, the window on a phone). Only when nothing else has placed the list:
+  // Back to a shelf puts back the scroll it was left at (render's restore), and that wins.
+  function bringIntoList(target) {
+    requestAnimationFrame(() => {
+      if (!target.isConnected || listPane.hidden) return;
+      const pane = /auto|scroll/.test(getComputedStyle(listPane).overflowY) && listPane.scrollHeight > listPane.clientHeight;
+      const now = pane ? listPane.scrollTop : window.scrollY;
+      if (now > 4) return;
+      const r = target.getBoundingClientRect();
+      const box = pane ? listPane.getBoundingClientRect() : { top: 0, height: window.innerHeight };
+      const want = box.top + box.height * 0.33;
+      if (r.bottom <= box.top + box.height * 0.8 && r.top >= box.top) return; // already in plain view
+      const y = Math.max(0, Math.round(now + r.top - want));
+      if (pane) listPane.scrollTop = y; else window.scrollTo(0, y);
+    });
+  }
   async function browseScriptures(body) {
     const b = state.browse || {};
     const shelf = await api("scriptures");
+    // The book he is reading, or read last: its chip is marked, and the shelf opens with it in
+    // view, not at Genesis. Back to a shelf left scrolled keeps that scroll instead (render's restore).
+    const reading = currentDoc?.collection === "scriptures" && currentDoc.book_slug ? currentDoc.book_slug : store.get("scriptureBook");
     if (!b.book) {
+      let mine = null;
       for (const vol of shelf.volumes) {
         body.append(el("h2", { text: vol.name }));
         const row = el("div", { class: "shelf" });
-        for (const bk of vol.books) row.append(el("button", { class: "chip", text: bk.name.replace("JST, ", ""), onclick: () => go({ tab: "scriptures", book: bk.slug }) }));
+        for (const bk of vol.books) {
+          const chip = el("button", { class: "chip" + (bk.slug === reading ? " on" : ""), text: bk.name.replace("JST, ", ""), onclick: () => go({ tab: "scriptures", book: bk.slug }) });
+          if (bk.slug === reading) { mine = chip; chip.setAttribute("aria-current", "true"); }
+          row.append(chip);
+        }
         body.append(row);
       }
+      if (mine) bringIntoList(mine);
       return;
     }
     const bk = shelf.volumes.flatMap((v) => v.books).find((x) => x.slug === b.book);
+    store.set("scriptureBook", b.book);
     nameShelf(bk.name.replace("JST, ", ""));
     body.append(el("div", { class: "crumbs" }, [el("button", { text: "Scriptures", onclick: () => goUp({ tab: "scriptures" }) }), el("span", { text: bk.name })]));
     const grid = el("div", { class: "chapters" });
-    for (const c of bk.chapters) grid.append(el("button", { text: String(c.n), disabled: !c.doc_id, onclick: () => openDoc(c.doc_id, null) }));
+    // the chapter he is in (or was in last) is marked, and a long book (Psalms, Alma) opens with it in view
+    const lastChapter = currentDoc?.book_slug === b.book ? currentDoc.id : null;
+    let mineCh = null;
+    for (const c of bk.chapters) {
+      const btn = el("button", { text: String(c.n), disabled: !c.doc_id, onclick: () => openDoc(c.doc_id, null) });
+      if (lastChapter && c.doc_id === lastChapter) { btn.classList.add("on"); btn.setAttribute("aria-current", "page"); mineCh = btn; }
+      grid.append(btn);
+    }
     body.append(grid);
+    if (mineCh) bringIntoList(mineCh);
     if (!bk.chapters.some((c) => c.doc_id)) body.append(el("div", { class: "empty", text: "Not in this library yet. It arrives with a later build." }));
   }
 
@@ -2085,6 +2120,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       if (state.docId !== id) return; // another page was opened while this one loaded
       if (!got) { currentDoc = null; readerPane.replaceChildren(el("div", { class: "status error", text: "That page is not in the library." })); return; }
       currentDoc = got;
+      if (got.collection === "scriptures" && got.book_slug) store.set("scriptureBook", got.book_slug); // the Scriptures shelf opens at it
       renderDoc(currentDoc);
     }
     nameEntry(); // the page's title, or Ask or the Deck when the page rides beside one
@@ -3924,15 +3960,47 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   }
   // Where the reader's scroller should be for an element to sit a little under the bar, about a
   // quarter of the way down what shows: the same height every time, clear of a pop-up below.
-  function offsetFor(target) {
-    if (!target || !target.isConnected) return null;
-    const r = target.getBoundingClientRect();
+  // The top of what shows of the page, under the bars: on an iPad the pane's top and its bar, on a
+  // phone the window's top and the bars that stay over it.
+  function readingBox() {
     const pane = readerScrolls();
     const box = pane ? readerPane.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
     const bar = $(".reader-bar", readerPane);
     const barH = bar ? bar.getBoundingClientRect().height : 0;
     let top = box.top + barH;
     if (!pane) { const head = $("header.bar"); if (head) { const h = head.getBoundingClientRect(); if (getComputedStyle(head).position !== "static") top = Math.max(top, Math.max(0, h.bottom) + barH); } }
+    return { pane, box, top };
+  }
+  // Something that changes the page's height above where he is reading (the Hebrew or Greek shown
+  // or hidden under every verse) keeps him at the same verse, at the same height on the screen.
+  // The verse at the top of what shows is taken before the change and held there after it.
+  function keepVerse(change) {
+    const body = $(".doc", readerPane);
+    if (!body || readerPane.hidden) { change(); return; }
+    const { top } = readingBox();
+    let anchor = null, off = 0;
+    for (const n of body.querySelectorAll(`${UNIT_SEL}, .orig`)) {
+      const r = n.getBoundingClientRect();
+      if (r.bottom <= top + 4) continue;
+      if (n.matches(".orig")) { // the words under a verse, at the top: the verse they belong to goes to the top
+        const v = n.previousElementSibling;
+        if (v && v.matches(UNIT_SEL)) { anchor = v; off = top + 8; break; }
+        continue;
+      }
+      anchor = n; off = r.top; break;
+    }
+    change();
+    if (!anchor) return;
+    holdPlace(() => {
+      if (!anchor.isConnected) return null;
+      const now = readerScrolls() ? readerPane.scrollTop : window.scrollY;
+      return Math.round(now + anchor.getBoundingClientRect().top - off);
+    }, { ms: 600 });
+  }
+  function offsetFor(target) {
+    if (!target || !target.isConnected) return null;
+    const r = target.getBoundingClientRect();
+    const { pane, box, top } = readingBox();
     const foot = pane ? 0 : ($("#tabs")?.getBoundingClientRect().height || 0);
     const room = Math.max(120, box.bottom - foot - top);
     const want = top + Math.min(room * 0.25, Math.max(12, room - r.height - 12)); // a long verse starts higher so it all shows
@@ -5246,6 +5314,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     engineRole: () => role, // holder | asker | undecided: which window has the library open (tests read it)
     ask: askQuestion,
     releasePlace, // beside.js: it places the page itself (Swap, keeping the reader's verse)
+    keepVerse, // original.js: the Hebrew or Greek shown or hidden keeps him at his verse
     keepAwake: (on) => { awakeHeld = !!on; syncAwake(); }, // ask.js: a long answer is not lost to the screen locking
     resize, // touch.js: two fingers step the text size
     step: (dir) => { const d = currentDoc; if (!d || state.docId !== d.id) return; const to = dir > 0 ? d.next : d.prev; if (to) stepChapter(to); }, // touch.js: a flick turns the chapter

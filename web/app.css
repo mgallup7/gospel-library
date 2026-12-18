@@ -409,6 +409,7 @@ main > .pane { --safe-right: 0px; }
   font-variant-numeric: tabular-nums;
 }
 .chapters button:disabled { color: var(--ink-3); opacity: .5; }
+.chapters button.on { box-shadow: inset 0 0 0 2px var(--accent); color: var(--accent); font-weight: 600; } /* the chapter he is in, or was in last */
 .chapters button:active { background: var(--chrome-2); }
 .toc-row { display: flex; align-items: baseline; gap: 10px; }
 .toc-row .t { font: var(--ui-16)/1.35 var(--serif); flex: 1; }

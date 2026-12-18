@@ -34,7 +34,7 @@ import { foldGlosses, exampleOf, grammarMeaning, outlineOf, meaningsOf, literalL
     if (!bar.isConnected) return;
     const lang = BIBLE[doc.volume];
     const btn = el("button", { type: "button", class: "text-btn orig-btn", text: NAME[lang], title: `Show the ${NAME[lang]} under each verse` });
-    btn.addEventListener("click", () => (body.classList.contains("with-orig") ? hide(body, btn) : show(doc, body, btn)));
+    btn.addEventListener("click", () => (body.classList.contains("with-orig") ? hide(body, btn) : show(doc, body, btn, true, true)));
     const anchor = bar.querySelector(".size-btns") || bar.querySelector('[aria-label="Present"]'); // before the text sizes, so it stays in the bar when they fold into the menu
     if (anchor) anchor.before(btn); else bar.append(btn);
     if (store.get("orig")) show(doc, body, btn);
@@ -43,7 +43,9 @@ import { foldGlosses, exampleOf, grammarMeaning, outlineOf, meaningsOf, literalL
   // keep: the choice is remembered and the tiles take the reader's word colors. The second pane
   // (beside.js, through tiles below) passes false: its tiles are a reading copy, and showing
   // them there does not turn them on in the reader.
-  async function show(doc, body, btn, keep = true) {
+  // steady: shown by his tap, so the verse he is reading stays where it is on the screen (GL.keepVerse);
+  // shown as a chapter opens, the opening places the page itself.
+  async function show(doc, body, btn, keep = true, steady = false) {
     btn.disabled = true;
     let data;
     try { data = await GL().api("original", { doc_id: doc.id }); }
@@ -53,20 +55,23 @@ import { foldGlosses, exampleOf, grammarMeaning, outlineOf, meaningsOf, literalL
     if (!data || !data.available || !data.verses.length) { GL().toast("No original text for this chapter."); return; }
     if (keep) store.set("orig", true);
     btn.classList.add("on");
-    body.classList.add("with-orig");
     data.uri = doc.uri; data.title = doc.title; // for a word's highlight: the page it is on
     const byVerse = new Map(data.verses.map((v) => [v.verse, v]));
     let placed = 0;
-    for (const p of body.querySelectorAll("p.verse")) {
-      const n = verseNumber(p);
-      const v = byVerse.get(n);
-      if (!v) continue;
-      p.after(block(v, data));
-      placed++;
-    }
-    const title = byVerse.get(0);
-    const first = body.querySelector("p.verse");
-    if (title && first) { first.before(block(title, data, true)); placed++; }
+    const put = () => {
+      body.classList.add("with-orig");
+      for (const p of body.querySelectorAll("p.verse")) {
+        const n = verseNumber(p);
+        const v = byVerse.get(n);
+        if (!v) continue;
+        p.after(block(v, data));
+        placed++;
+      }
+      const title = byVerse.get(0);
+      const first = body.querySelector("p.verse");
+      if (title && first) { first.before(block(title, data, true)); placed++; }
+    };
+    if (steady && GL().keepVerse) GL().keepVerse(put); else put();
     if (!placed) { GL().toast("The verses here could not be matched to the original text."); }
     if (keep) { shown = { uri: doc.uri, body }; paintTiles(); }
     if (!body.querySelector(".orig-credit")) body.append(el("div", { class: "orig-credit" }, [
@@ -109,8 +114,11 @@ import { foldGlosses, exampleOf, grammarMeaning, outlineOf, meaningsOf, literalL
   function hide(body, btn) {
     store.set("orig", false);
     btn.classList.remove("on");
-    body.classList.remove("with-orig");
-    for (const n of body.querySelectorAll(".orig, .orig-credit")) n.remove();
+    const take = () => {
+      body.classList.remove("with-orig");
+      for (const n of body.querySelectorAll(".orig, .orig-credit")) n.remove();
+    };
+    if (GL().keepVerse) GL().keepVerse(take); else take(); // the verse he is reading stays where it is
   }
   function verseNumber(p) {
     const num = p.querySelector(".verse-number");
