@@ -127,6 +127,9 @@ Working:
 7. A failed `sync.yml` means the website did not update even if the app build succeeded.
    Read the failed step; do not report "shipped" until both are green.
 
+The 89 books added to Books and manuals on 18 Dec 2026 (about 5,600 pages) come in over the
+first night or two after they ship; that many pages added is expected then, not lost state.
+
 Ship small, one piece at a time. Anything that changes how the library loads, updates or
 stores data ships alone and he confirms it on a device before the next piece. A sync that
 takes hours or reports thousands of pages added has lost its saved state: stop and run
@@ -249,6 +252,11 @@ on his device only), the system keyboard, real-finger scrolling, TestFlight itse
 - Full screen: `Full` in `app.js` (`body.fs`, `.fs-out`, `.fs-btn` on the phone,
   `.fs-rail` in the iPad rail), native `chrome({hidden})`.
 - List divider: `.ld-div`, CSS var `--list-w`, store `listWidth`.
+- A shelf under headings: `browseCollection` reads `web/lib/shelf-groups.js`, written by
+  `bin/gen-web-data.py` from a collection's `groups` in `config.py` (Books and manuals:
+  Books, Teachings of Presidents, Church history, Institute, Seminary, Come, Follow Me earlier
+  years, Missionary lessons, Gospel Doctrine, older manuals), with the headings as chips
+  (`.shelf-jump`). Add a book in `config.py`, run `bin/gen-web-data.py`, bump the shell.
 - Split: `beside.js` (look, Swap, linked scrolling `parallel`/`follow`, the list over the
   pane, per-side text size).
 - Keyboard on iOS: `keyboardCame`, `covered(by:)`, and a `contentOffset` observer in
