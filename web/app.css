@@ -484,8 +484,8 @@ main > .pane { --safe-right: 0px; }
 .size-menu .menu-cite, .size-menu .menu-orig { display: none; }
 .reader-bar.tightest .size-menu .menu-cite { display: flex; }
 /* the last things to go. Beside a list (an iPad): the Hebrew or Greek switch with the lamp, then
-   the chapter arrows, then Back's label. On a phone: Back's label, then the switch, and the
-   chapter arrows only when nothing else is left to give. */
+   the chapter arrows, then Back's label. On a phone: Full screen (into the menu), Back's label, then the
+   switch, and the chapter arrows only when nothing else is left to give. */
 @media (min-width: 760px) and (min-height: 500px) {
   .reader-bar.tightest .orig-btn { display: none; }
   .reader-bar.tightest.has-orig .size-menu .menu-orig { display: flex; }
@@ -493,7 +493,10 @@ main > .pane { --safe-right: 0px; }
   .reader-bar.barest .trail-back .lb { display: none; }
   .reader-bar.barest .trail-back { padding-right: 4px; }
 }
+.size-menu .menu-fs { display: none; }
 @media (max-width: 759px), (max-height: 499px) {
+  .reader-bar.nofs .fs-btn { display: none; } /* Back keeps its name: Full screen goes into the menu first */
+  .reader-bar.nofs .size-menu .menu-fs { display: flex; }
   .reader-bar.bare .trail-back .lb { display: none; }
   .reader-bar.bare .trail-back { padding-right: 4px; }
   .reader-bar.noorig .orig-btn { display: none; }
