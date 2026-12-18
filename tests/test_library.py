@@ -895,7 +895,7 @@ def _new_frame_page(page: dict, text_rows: dict[str, str]) -> str:
 
 
 NEW_FRAME_CHAPTER = """<header><p class="title-number" id="title_number1">Chapter 32</p></header>
-<div class="body-block"><figure class="image"><img alt="Tree" id="figure1_img1" data-img-id="175257ef5ed911ed9b09eeeeac1ecdfbe5e398d8" data-width="500"></figure><p class="verse" data-aid="9" id="p21"><span class="verse-number">21 </span>And now as I said concerning <a class="study-note-ref" href="#note21_a"><sup class="marker" data-value="a" aria-label="a"></sup>faith</a>—faith is not to have a perfect knowledge of things; “quoted” é.</p></div>"""
+<div class="body-block"><figure class="image"><img alt="Tree" id="figure1_img1" data-img-id="175257ef5ed911ed9b09eeeeac1ecdfbe5e398d8" data-width="500"></figure><figure><img alt="no address" id="figure2_img1"></figure><p class="verse" data-aid="9" id="p21"><span class="verse-number">21 </span>And now as I said concerning <a class="study-note-ref" href="#note21_a"><sup class="marker" data-value="a" aria-label="a"></sup>faith</a>—faith is not to have a perfect knowledge of things; “quoted” é.</p></div>"""
 
 NEW_FRAME_BOOK = """<header><h1 class="title">The Book</h1></header><nav class="manifest"><ul class="doc-map">
 <li><a href="/manual/the-book/one?lang=eng"><p class="title">One</p></a></li>
@@ -919,6 +919,7 @@ def test_new_frame_pages_are_read(tmp_path, monkeypatch):
     assert doc.footnotes[0].marker == "a" and doc.footnotes[0].pid == "9"  # the site gives the data-aid, as the API did
     assert '<sup aria-label="a" class="marker" data-value="a">a</sup>' in doc.body_html or 'data-value="a">a</sup>' in doc.body_html
     assert 'src="https://www.churchofjesuschrist.org/imgs/175257ef5ed911ed9b09eeeeac1ecdfbe5e398d8/full/!800,/0/default"' in doc.body_html
+    assert "no address" not in doc.body_html  # a picture with no address is left out, not shown broken
     assert payload_from_page(page, "/scriptures/bofm/alma/33") is None
 
     book = {"meta": {"seoTitle": "The Book", "contentsPage": True}, "head": {}, "body": NEW_FRAME_BOOK, "uri": "/manual/the-book"}
@@ -972,7 +973,7 @@ def test_pages_with_pictures_without_address_are_read_again(tmp_path, monkeypatc
     store = Store(config.DB_PATH)
     cid = store.collection_id("manuals", "Manuals", "books", 0)
     payload = json.loads(json.dumps(TALK_PAYLOAD))
-    payload["content"]["body"] += '<figure><img alt="x" data-img-id="175257ef5ed911ed9b09eeeeac1ecdfbe5e398d8"></figure>'
+    payload["content"]["body"] += '<figure><img alt="x"></figure>'
     doc = parse_content(payload, "/manual/x/1")
     # as the first new-frame reader stored it: no src
     did, _ = store.save_document(collection_id=cid, book_id=None, doc=doc, node=None, extra={})
