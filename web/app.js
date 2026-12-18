@@ -1881,7 +1881,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       native(on);
       say(on ? "Full screen" : "Full screen off");
       if (on) try { out.focus({ preventScroll: true }); } catch (_) {}
-      else try { (wide() ? $("#tabs .fs-rail") : $(".reader-bar .fs-btn", readerPane))?.focus({ preventScroll: true }); } catch (_) {}
+      else try { const fb = $(".reader-bar .fs-btn", readerPane); (wide() ? $("#tabs .fs-rail") : fb && fb.offsetParent ? fb : $(".reader-bar .size-pop-btn", readerPane))?.focus({ preventScroll: true }); } catch (_) {} // (folded into the menu: its button)
       try { measureBar(); } catch (_) {}
       window.dispatchEvent(new Event("resize")); // the panes re-measure (bars, the second page's stops)
     }
@@ -4174,6 +4174,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       el("button", { type: "button", role: "menuitem", class: "menu-orig", onclick: (e) => { const ob = e.currentTarget.closest(".reader-bar")?.querySelector(".orig-btn"); shut(); ob?.click(); } }, [el("span", { class: "g", html: "<b></b>" }), el("span", { class: "orig-name", text: "" })]),
       Windows.multiple ? el("button", { type: "button", role: "menuitem", class: "menu-window", onclick: () => { shut(); Windows.open(location.hash); } }, [el("span", { class: "g", html: ICON_WINDOW }), "Open in a new window"]) : null,
       jsp ? el("button", { type: "button", role: "menuitem", class: "menu-cite", onclick: () => { shut(); citePapers(doc); } }, [el("span", { class: "g", html: "<b>“”</b>" }), "Cite this page"]) : null,
+      el("button", { type: "button", role: "menuitem", class: "menu-fs", onclick: () => { shut(); Full.set(true); } }, [el("span", { class: "g", html: ICON_FULL }), "Full screen"]),
       // a phone has no rail and, over a page, no head: Settings is here, two taps from any page
       el("button", { type: "button", role: "menuitem", class: "menu-settings", onclick: () => { shut(); openSettings(); } }, [el("span", { class: "g", html: ICON_GEAR }), "Settings"]),
     ].filter(Boolean));
@@ -4202,7 +4203,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   // chapter arrows, then Back's label; on a phone Back's label goes first, then the Hebrew or
   // Greek switch, and only at the very last the chapter arrows. Measured with nothing allowed to shrink
   // and the crumb at a readable minimum, so it is the real need and not what flexbox squeezed to fit.
-  const BAR_LEVELS = ["nowords", "compact", "tight", "tighter", "tightest", "bare", "noorig", "barest"];
+  const BAR_LEVELS = ["nowords", "compact", "tight", "tighter", "tightest", "nofs", "bare", "noorig", "barest"]; // nofs: on a phone Full screen folds into the menu before Back gives up its name (his choice, 18 Dec)
   function fitReaderBar(bar) {
     bar.classList.toggle("has-orig", !!bar.querySelector(".orig-btn")); // the menu offers the Hebrew or Greek only where the bar has the switch to fold
     if (!bar.querySelector(".size-pop")) return;
