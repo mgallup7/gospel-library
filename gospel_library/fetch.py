@@ -47,6 +47,8 @@ _STATE_RAW = re.compile(r"window\.__INITIAL_STATE__\s*=\s*(\{.*?\})\s*;?\s*</scr
 _FLIGHT = re.compile(r"self\.__next_f\.push\((\[1,.*?\])\)</script>", re.S)
 _EMPTY_MARKER = re.compile(r"(<sup\b[^>]*\bclass=\"marker\"[^>]*>)(</sup>)")
 _DATA_VALUE = re.compile(r'\bdata-value="([^"]*)"')
+_IMG = re.compile(r"<img\b[^>]*>")
+_IMG_ID = re.compile(r'\bdata-(?:img|asset)-id="([0-9a-f]{16,64})"')
 
 
 class FetchError(Exception):
@@ -346,12 +348,24 @@ def _find_page(obj, uri: str):
     return None
 
 
+def _img_src(m: re.Match) -> str:
+    tag = m.group(0)
+    if re.search(r"\ssrc=", tag):
+        return tag
+    found = _IMG_ID.search(tag)
+    if not found:
+        return ""  # a picture with no address at all would show as a broken one
+    src = f"{config.HOST}/imgs/{found.group(1)}/full/!800,/0/default"
+    return tag[:4] + f' src="{src}"' + tag[4:]
+
+
 def payload_from_page(html: str, uri: str) -> dict | None:
     """The content-API shaped payload ({meta, content: {head, body, footnotes}}) in a page.
 
     The site's newer frame keeps each page's original payload in its React data. Two things
     differ from the API, and are put back: a footnote marker's letter sits in data-value with
-    the <sup> left empty, and a scripture note's marker carries its verse ("2a" for "a").
+    the <sup> left empty, a scripture note's marker carries its verse ("2a" for "a"), and a
+    picture has no src, only its asset id (the site's page builds the address from it).
     """
     uri = normalize_uri(uri)
     rows = flight_rows(html)
@@ -368,6 +382,7 @@ def payload_from_page(html: str, uri: str) -> dict | None:
     if not isinstance(body, str):
         return None
     body = _EMPTY_MARKER.sub(lambda m: m.group(1) + ((_DATA_VALUE.search(m.group(1)) or [None, ""])[1]) + m.group(2), body)
+    body = _IMG.sub(_img_src, body)
     notes = (page.get("associatedContent") or {}).get("footnotes") or {}
     if isinstance(notes, dict):
         letters = dict(re.findall(r'href="#([^"]+)"[^>]*>\s*<sup\b[^>]*\bdata-value="([^"]*)"', body))
