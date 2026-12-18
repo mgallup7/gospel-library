@@ -202,6 +202,10 @@ rebuild it):
 1. Make a key pair: `openssl genrsa -out key.pem 3072; openssl rsa -in key.pem -pubout`.
    Keep `key.pem` out of the repo. Put the public half in `slice.yml` (the `BEGIN PUBLIC
    KEY` block), merge that to `main`.
+   (The key need not be on `main`: dispatch `slice.yml` with `ref` set to a work branch that carries
+   the new public key, as on 18 Dec. Fetch the sealed files through the git blobs API
+   (`gh api repos/OWNER/REPO/git/blobs/SHA --jq .content | base64 -d`): the contents API's raw
+   download came back altered once.)
 2. Dispatch `slice.yml` with `collections` (for example `scriptures study-helps hymns`,
    `general-conference` with `since_year`, or `manuals`) and `branch` (must be
    `test-slice` or `test-slice-*`). Existing slice branches were sealed with a key that
@@ -292,7 +296,20 @@ code before fixing, fixes what is broken, and brings navigation changes to him a
 
 ## 9. State on 10 December 2026
 
-Shipped: web v90 (17 Dec 2026): the iPhone Duo version: built with Xcode 27 so it fills
+Shipped: web v91 (18 Dec 2026): he stays where he was. Places are kept as a verse and its
+height, not pixels (`takePlace`, `aimAt`, `keepVerse` in `app.js`; `rememberScroll` saves
+`scroll.verse`), so Greek/Hebrew on or off, text size, turning the iPad and Back all keep the verse
+(the first verse that begins in view, or the arrival verse while it is near the quarter line). On the
+phone a search typed over a page keeps the page's place (`showList` marks `leavingScroll.covered`).
+The Scriptures shelf opens at the book read last (`scriptureBook` in the store, `bringIntoList`), a
+book's chapters mark and show the chapter, the heading names the book. 44 pt targets for book chips,
+the crumb, tiles, the Greek switch. Test `keep-place` (in the suite) runs each case on a phone and an
+iPad, and again with `overflow-anchor: none` injected: Chromium's own scroll anchoring hides a broken
+keeper, and Safari has it only from 27. The panel report (18 Dec) is a Claude Doc; its backlog and
+four layout choices (Back's label on Bible pages on the phone, edge swipe in the installed app, the
+iPad's list folding upright, the footnote reopening over the phone's tab bar) wait on him.
+
+Before that: web v90 (17 Dec 2026): the iPhone Duo version: built with Xcode 27 so it fills
 both screens, words and buttons kept clear of the Duo's right-hand strip (`duo` spec), every
 orientation on the iPhone. `tokenizers` held below 1.0 (1.0 dropped `BertWordPieceTokenizer`
 and broke the unit tests).
