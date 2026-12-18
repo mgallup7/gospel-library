@@ -90,6 +90,7 @@ class Syncer:
         for i, root in enumerate(coll["roots"]):
             if self._stopped:
                 return
+            self.store.conn.execute("UPDATE books SET sort=? WHERE uri=? AND sort!=?", (i, root, i))  # its place on the shelf
             nodes, book_id = self._book_nodes(cid, root, sort=i, toc_days=30, missing_days=7)
             if not nodes:
                 continue

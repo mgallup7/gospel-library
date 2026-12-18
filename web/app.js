@@ -4,6 +4,7 @@
 import { shortTitle as shortTitleOf, chapterOf, papersCitation, papersPageOf } from "./lib/cite.js";
 import { pickDelta, looksLikeIos, iosVersion, needsNewerIos } from "./lib/checks.js";
 import { esc, mb } from "./lib/format.js";
+import SHELF_GROUPS from "./lib/shelf-groups.js";
 import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrases } from "./lib/phrase.js";
 
 (() => {
@@ -1735,7 +1736,34 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     const books = data.books.filter((x) => x.docs > 0);
     if (!books.length) { body.append(el("div", { class: "empty", text: "Not downloaded yet. It comes in on its own, on a later night." })); return; }
     if (books.length === 1) return renderBookToc(body, books[0].uri, null);
-    for (const bk of books) body.append(el("button", { class: "toc-row", onclick: () => go({ tab: slug, bookUri: bk.uri }) }, [el("div", { class: "t", text: bk.title }), el("div", { class: "s", text: `${bk.docs} pages` })]));
+    // Two editions with one name (Missionary Standards 2023 and 2026) say their year.
+    const named = {};
+    for (const bk of books) named[bk.title] = (named[bk.title] || 0) + 1;
+    const row = (bk) => {
+      const year = named[bk.title] > 1 && (bk.uri.match(/-((?:19|20)\d\d)(?:-|$)/) || [])[1];
+      return el("button", { class: "toc-row", onclick: () => go({ tab: slug, bookUri: bk.uri }) }, [el("div", { class: "t", text: year ? `${bk.title} (${year})` : bk.title }), el("div", { class: "s", text: `${bk.docs} pages` })]);
+    };
+    const groups = SHELF_GROUPS[slug];
+    if (!groups) { for (const bk of books) body.append(row(bk)); return; }
+    // Under the shelf's headings, in the order config.py gives; a book no heading names goes last.
+    const byUri = new Map(books.map((bk) => [bk.uri, bk]));
+    const placed = new Set();
+    const jump = el("div", { class: "shelf-jump", role: "navigation", "aria-label": "Headings on this shelf" });
+    body.append(jump);
+    for (const [heading, uris] of groups) {
+      const these = uris.map((u) => byUri.get(u)).filter(Boolean);
+      if (!these.length) continue;
+      const h = el("div", { class: "toc-row section", role: "heading", "aria-level": "3" }, [el("div", { class: "t", text: heading })]);
+      jump.append(el("button", { type: "button", class: "chip", text: heading, onclick: () => h.scrollIntoView({ block: "start" }) }));
+      body.append(h);
+      for (const bk of these) { body.append(row(bk)); placed.add(bk.uri); }
+    }
+    if (jump.childElementCount < 2) jump.remove();
+    const rest = books.filter((bk) => !placed.has(bk.uri));
+    if (rest.length) {
+      body.append(el("div", { class: "toc-row section", role: "heading", "aria-level": "3" }, [el("div", { class: "t", text: "More" })]));
+      for (const bk of rest) body.append(row(bk));
+    }
   }
 
   // The Joseph Smith Papers: a series (journals, revelations, histories…), then its volumes, then the papers.

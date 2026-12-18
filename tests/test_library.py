@@ -964,3 +964,13 @@ def test_new_frame_pages_are_read(tmp_path, monkeypatch):
     assert store.conn.execute("SELECT status FROM documents WHERE id=?", (did,)).fetchone()[0] == "ok"
     assert store.get_meta("revived-after-new-frame")["documents"] == 1
     store.close()
+
+
+def test_shelf_groups_match_config():
+    """web/lib/shelf-groups.js is written from config.py; a root is under one heading only."""
+    text = (Path(__file__).resolve().parents[1] / "web" / "lib" / "shelf-groups.js").read_text(encoding="utf-8")
+    web = json.loads(text[text.index("export default ") + len("export default "):].rstrip().rstrip(";"))
+    for c in config.COLLECTIONS:
+        if c.get("groups"):
+            assert web[c["slug"]] == [[t, roots] for t, roots in c["groups"]], "run bin/gen-web-data.py"
+            assert len(c["roots"]) == len(set(c["roots"]))
