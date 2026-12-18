@@ -4,6 +4,7 @@ paragraphs, footnotes, and the FTS5 indexes that make search instant."""
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import zlib
 from datetime import datetime, timedelta, timezone
@@ -375,6 +376,22 @@ class Store:
         self.set_meta("revived-after-new-frame", {"at": stamp, "documents": docs, "books": books, "misses": misses})
         self.conn.commit()
         return {"documents": docs, "books": books, "misses": misses}
+
+    def recheck_pictureless(self) -> int:
+        """Pages read from the site's new frame before its pictures were given their address.
+
+        Their text is right, so a re-check would find them unchanged and keep the broken
+        pictures; a hash that matches nothing makes the next re-check store them whole."""
+        stale = []
+        for doc_id, blob in self.conn.execute("SELECT id, body_html FROM documents WHERE fetched_at >= '2026-12-14'").fetchall():
+            body = decompress_html(blob)
+            if any(" src=" not in tag for tag in re.findall(r"<img\b[^>]*>", body)):
+                stale.append(doc_id)
+        for doc_id in stale:
+            self.conn.execute("UPDATE documents SET content_hash='pictures-without-address', next_check=? WHERE id=?", (now(), doc_id))
+        self.set_meta("pictures-after-new-frame-2", {"at": now(), "documents": len(stale)})
+        self.conn.commit()
+        return len(stale)
 
     def due_documents(self, limit: int) -> list[sqlite3.Row]:
         return self.conn.execute(

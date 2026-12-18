@@ -46,6 +46,9 @@ class Syncer:
         if not self.fetcher.offline and self.store.get_meta("revived-after-new-frame") is None:
             log.info("the site's new frame: looking again at what the old reader set aside: %s",
                      self.store.revive_after_new_frame())
+        if not self.fetcher.offline and self.store.get_meta("pictures-after-new-frame-2") is None:
+            log.info("pages from the new frame whose pictures had no address, to be read again: %d",
+                     self.store.recheck_pictureless())
         try:
             for sort, coll in enumerate(config.COLLECTIONS):
                 if slugs and coll["slug"] not in slugs:
