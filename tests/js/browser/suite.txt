@@ -7,6 +7,7 @@
 # the test library: every kind of page, phone and iPad, light and dark
 page-kinds
 hymn-spacing
+shelf-groups
 
 # footnotes and Back
 footnote-place
