@@ -605,8 +605,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   // Edge swipes in the home-screen app, where iOS keeps its own gesture for itself: in from the
   // left edge goes back, in from the right edge goes forward. In Safari the system gesture does
   // this already, so the app stays out of its way there.
-  // (the TestFlight app is a web view with the system's own back gesture off: it is the home-screen app's case)
-  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true || !!NATIVE;
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
   if (standalone) {
     // It begins within 16pt of the edge (the verses begin at 20, so a finger on a line's first
     // word is not on the edge), is over within 400 ms, and never happens while words are
