@@ -10,3 +10,6 @@ __pycache__/
 .claude/
 # screenshots from the browser tests
 shots/
+
+# screenshots a spec writes when run without its SHOTS folder
+undefined*/
