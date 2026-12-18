@@ -414,6 +414,9 @@ main > .pane { --safe-right: 0px; }
 .toc-row .t { font: var(--ui-16)/1.35 var(--serif); flex: 1; }
 .toc-row .s { font-size: var(--ui-13); color: var(--ink-2); text-align: right; max-width: 45%; }
 .toc-row.section { padding: 16px 16px 6px; border: 0; }
+/* A shelf's headings as chips above its list (Books and manuals): a tap brings the heading up. */
+.shelf-jump { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 16px 4px; }
+.shelf-jump .chip { min-height: 36px; padding: 6px 12px; font-size: var(--ui-14); }
 .toc-row.section .t { font: 600 var(--ui-13) var(--sans); color: var(--ink-2); }
 .toc-row.sub { padding-left: 28px; }
 .crumbs { padding: 12px 16px 0; font-size: var(--ui-13); color: var(--ink-2); display: flex; gap: 6px; flex-wrap: wrap; }
