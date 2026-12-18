@@ -354,7 +354,7 @@ def _img_src(m: re.Match) -> str:
         return tag
     found = _IMG_ID.search(tag)
     if not found:
-        return tag
+        return ""  # a picture with no address at all would show as a broken one
     src = f"{config.HOST}/imgs/{found.group(1)}/full/!800,/0/default"
     return tag[:4] + f' src="{src}"' + tag[4:]
 
