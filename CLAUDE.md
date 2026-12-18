@@ -343,14 +343,16 @@ Waiting on his decision (from the footnote panel, not built):
 2. A "Back to Alma 32:13" control from the second hop, and Back naming the verse.
 3. "Open beside" as the main button on an iPad in landscape.
 
-Found 14 Dec 2026, not yet looked into: on a fresh library the sync could not read Preach
-My Gospel's table of contents (the page held no `window.__INITIAL_STATE__`, and the
-content-API fallback found no pages), and the content API answered 404 for all 20 of its
-pages. The nightly job runs on saved tables of contents and its 400 re-checks that night
-went through the API without errors, so the stored text is safe; but a book or conference
-whose table of contents has to be read fresh may not come in, and a page the API no longer
-serves is set aside as gone at its re-check (kept, not refreshed). Check a new conference
-(April 2027) against it.
+The site's new frame (found 14 Dec, repaired 18 Dec 2026): the Church moved the Gospel Library
+to a new web frame. The content API answers 404 for every page and pages carry no
+`window.__INITIAL_STATE__`, so the sync brought nothing new in and set re-checked pages aside
+as gone. Each page still holds its original payload (meta, body, footnotes) in its React data
+(`self.__next_f.push`); `fetch.payload_from_page` reads it, puts back the footnote letters
+the new frame moved into `data-value`, and the fetcher stops asking the API after three such
+pages. On its first run the sync looks again, once, at what the old reader set aside (meta key
+`revived-after-new-frame`). Library listings (`/study/books-and-lessons` and so on) carry no
+payload; `bin/survey-library.py` (the probe job with url `survey`) walks them by their links
+and lists the books the library lacks.
 
 Open work not asked for yet: repair the 44 specs that fail in WebKit against the real
 library (most were written for the old bench and Chromium) and add them to `suite.txt`;
