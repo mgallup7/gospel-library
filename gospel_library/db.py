@@ -385,11 +385,11 @@ class Store:
         stale = []
         for doc_id, blob in self.conn.execute("SELECT id, body_html FROM documents WHERE fetched_at >= '2026-12-14'").fetchall():
             body = decompress_html(blob)
-            if "data-img-id=" in body and any(" src=" not in tag for tag in re.findall(r"<img\b[^>]*>", body)):
+            if any(" src=" not in tag for tag in re.findall(r"<img\b[^>]*>", body)):
                 stale.append(doc_id)
         for doc_id in stale:
             self.conn.execute("UPDATE documents SET content_hash='pictures-without-address', next_check=? WHERE id=?", (now(), doc_id))
-        self.set_meta("pictures-after-new-frame", {"at": now(), "documents": len(stale)})
+        self.set_meta("pictures-after-new-frame-2", {"at": now(), "documents": len(stale)})
         self.conn.commit()
         return len(stale)
 
