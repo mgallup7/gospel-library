@@ -782,7 +782,7 @@ main.tab-in > .pane { animation: tab-in .14s ease-out; }
 .conc-books { position: relative; display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; max-height: 122px; overflow-y: auto; font-family: var(--sans); }
 .conc-books .chip { flex: none; height: 30px; padding: 0 10px; white-space: nowrap; }
 .conc-books .chip b { font-weight: 600; color: var(--ink-3); }
-.conc-books .chip.on b { color: var(--accent); }
+.conc-books .chip.on b { color: inherit; } /* on the filled chip the count reads in the chip's own ink */
 @media (max-width: 759px), (max-height: 499px) {
   .conc-books { flex-wrap: nowrap; max-height: none; overflow-x: auto; overflow-y: hidden; margin-left: -16px; margin-right: -16px; padding: 0 16px 4px; scrollbar-width: none; }
   .conc-books::-webkit-scrollbar { display: none; }
@@ -1561,7 +1561,7 @@ a.toast-action { display: inline-flex; align-items: center; }
 .orig .ow .t { font-size: .72em; color: var(--ink-2); letter-spacing: .01em; }
 .orig .ow .g { font-size: .78em; color: var(--ink); max-width: 11em; }
 .orig .ow.kjv-only { border-color: color-mix(in srgb, var(--accent) 45%, transparent); border-style: dashed; }
-.orig .ow.not-kjv .w { opacity: .55; }
+.orig .ow.not-kjv .w { opacity: .72; } /* faded, and still 4.5:1 */
 .orig .ow.qere .w, .orig .ow.restored .w { text-decoration: underline dotted var(--ink-3); text-underline-offset: 4px; }
 .orig-label { width: 100%; font-size: var(--ui-11); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); margin: 0 2px 2px; }
 .orig-line { width: 100%; margin: 0 2px 4px; font-family: var(--serif); font-size: .95em; line-height: 1.45; color: var(--ink); text-align: left; }
@@ -1641,7 +1641,7 @@ a.toast-action { display: inline-flex; align-items: center; }
   .tab:hover:not(.on) .tab-ic { background: var(--chrome-2); }
   .icon-btn:hover, .text-btn:not(.on):not(.inline):hover, .trail-back:hover, .reader-bar button.crumb:not(:disabled):hover, .reader-bar .chap:not(:disabled):hover, .matchnav button:hover, .filter-btn:hover { background: color-mix(in srgb, var(--accent) 9%, transparent); }
   .text-btn.inline:hover, .more-in:hover, .crumbs button:hover { text-decoration: underline; text-underline-offset: 3px; }
-  .shelf-tile:hover, .chip:hover, .chapters button:not(:disabled):hover, .scopes button:not(.on):hover, .more:hover, .hit-row .add:hover { background: var(--chrome-2); }
+  .shelf-tile:hover, .chip:not(.on):hover, .chapters button:not(:disabled):hover, .scopes button:not(.on):hover, .more:hover, .hit-row .add:hover { background: var(--chrome-2); }
   .own-row.shelf-tile:hover, .home-card:hover, .hit:hover, .doc-row:hover, .toc-row:not(.section):hover, .recent-row:hover, .study-open:hover, .mark-row:hover, .conc-row:hover, .conc-doc:hover, .board-foot .foot-add:hover { background: var(--chrome); }
   .primary:not(:disabled):hover, .jump:hover, .scopes button.on:hover { filter: brightness(1.08); }
   .search input:hover:not(:focus) { background: var(--chrome-2); }

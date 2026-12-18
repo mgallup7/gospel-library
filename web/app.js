@@ -616,7 +616,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     // drags or scrolls sideways itself: a card's grip and the link dots, a board mid-drag, the
     // scope row, a text field, the stage and the sheets.
     const EDGE = 16, NEED = 80, QUICK = 400, REST = 250;
-    let swipe = null;
+    let swipe = null, edgeProbe = null;
     const wordsSelected = () => { try { const s = window.getSelection ? window.getSelection() : null; return !!(s && s.rangeCount && !s.isCollapsed && String(s).trim()); } catch (_) { return false; } };
     document.addEventListener("touchstart", (e) => {
       swipe = null;
@@ -624,8 +624,10 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       const t = e.touches[0];
       if (e.target.closest(".bc-grip, .port, .board.dragging, .board.reordering, .scopes, input, textarea, .stage, .sheet, .dsheet")) return;
       if (wordsSelected()) return;
-      if (t.clientX <= EDGE) swipe = { dir: -1, x: t.clientX, y: t.clientY, at: Date.now(), moved: false };
-      else if (t.clientX >= window.innerWidth - EDGE) swipe = { dir: 1, x: t.clientX, y: t.clientY, at: Date.now(), moved: false };
+      if (!edgeProbe) { edgeProbe = el("div", { "aria-hidden": "true", style: "position:fixed;visibility:hidden;pointer-events:none;width:0;height:0;padding:0 var(--safe-right) 0 var(--safe-left)" }); document.body.append(edgeProbe); }
+      const inset = (side) => parseFloat(getComputedStyle(edgeProbe)[side === "left" ? "paddingLeft" : "paddingRight"]) || 0; // the Duo's strip and a phone on its side
+      if (t.clientX <= EDGE + inset("left")) swipe = { dir: -1, x: t.clientX, y: t.clientY, at: Date.now(), moved: false };
+      else if (t.clientX >= window.innerWidth - EDGE - inset("right")) swipe = { dir: 1, x: t.clientX, y: t.clientY, at: Date.now(), moved: false };
     }, { passive: true });
     document.addEventListener("touchmove", (e) => {
       if (!swipe) return;
@@ -1737,7 +1739,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   // A place in a shelf brought into view as the shelf opens: about a third of the way down the
   // list (the pane on an iPad, the window on a phone). Only when nothing else has placed the list:
   // Back to a shelf puts back the scroll it was left at (render's restore), and that wins.
-  function bringIntoList(target) {
+  function bringIntoList(target, share = 0.33) {
     requestAnimationFrame(() => {
       if (!target.isConnected || listPane.hidden) return;
       const pane = /auto|scroll/.test(getComputedStyle(listPane).overflowY) && listPane.scrollHeight > listPane.clientHeight;
@@ -1745,7 +1747,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       if (now > 4) return;
       const r = target.getBoundingClientRect();
       const box = pane ? listPane.getBoundingClientRect() : { top: 0, height: window.innerHeight };
-      const want = box.top + box.height * 0.33;
+      const want = box.top + box.height * share;
       if (r.bottom <= box.top + box.height * 0.8 && r.top >= box.top) return; // already in plain view
       const y = Math.max(0, Math.round(now + r.top - want));
       if (pane) listPane.scrollTop = y; else window.scrollTo(0, y);
@@ -1771,7 +1773,8 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
         }
         body.append(row);
       }
-      if (mine) bringIntoList(mine);
+      // the volume's heading near the top and its books under it: he sees where he is as well as the book
+      if (mine) { const head = mine.parentElement?.previousElementSibling; bringIntoList(head?.matches("h2") ? head : mine, wide() ? 0.08 : 0.16); }
       return;
     }
     const bk = shelf.volumes.flatMap((v) => v.books).find((x) => x.slug === b.book);
@@ -1904,7 +1907,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     const main = $("main");
     const MIN_LIST = 280, MIN_PAGE = 380;
     const div = el("div", { class: "ld-div", hidden: true }, [el("span", { class: "ld-grip", "aria-hidden": "true" })]);
-    const grab = el("div", { class: "ld-grab", role: "separator", tabindex: "0", "aria-orientation": "vertical", "aria-label": "The line between the list and the page. Drag to give either more room; double tap to put it back." });
+    const grab = el("div", { class: "ld-grab", role: "separator", tabindex: "0", "aria-orientation": "vertical", "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": "38", "aria-label": "The line between the list and the page. Drag to give either more room; double tap to put it back." });
     div.append(grab);
     main.append(div);
     const apply = (px) => {
@@ -4002,9 +4005,10 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     return { pane, box, top };
   }
   // Where he is reading, as a verse and its height on the screen: the verse he came to while it is
-  // still about where it was put, or else the one across the line a quarter of the way down (where a
-  // verse he goes to is put), not the one half gone at the top. At the very top of the page, nothing:
-  // the top is the place. Words under a verse (the Hebrew or Greek) count as their verse.
+  // still about where it was put (a quarter of the way down), or else the first verse that begins in
+  // view, as Safari's and Chrome's own scroll anchoring choose: nothing he can see goes off the top.
+  // At the very top of the page, nothing: the top is the place. Words under a verse (the Hebrew or
+  // Greek) count as their verse.
   function takePlace() {
     const body = $(".doc", readerPane);
     if (!body || readerPane.hidden) return null;
@@ -4015,8 +4019,8 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     if (came && came.matches(UNIT_SEL)) { const r = came.getBoundingClientRect(); if (r.top >= top - 4 && r.top <= line + 8) return { node: came, off: r.top }; }
     for (const n of body.querySelectorAll(`${UNIT_SEL}, .orig`)) {
       const r = n.getBoundingClientRect();
-      if (r.bottom <= line) continue;
-      if (n.matches(".orig")) { // the words under a verse, across the line: the verse they belong to goes to the top
+      if (r.top < top - 4 && r.bottom <= line) continue; // begun above the top (a verse half gone; one long enough to fill the top quarter is still his)
+      if (n.matches(".orig")) { // the words under a verse, at the top: the verse they belong to goes to the top
         const v = n.previousElementSibling;
         if (v && v.matches(UNIT_SEL)) return { node: v, off: top + 8 };
         continue;
@@ -4147,7 +4151,10 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     const sizes = [15, 16, 17, 18, 19, 21, 23, 26, 30, 34];
     const cur = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--reading-size")) || 17;
     let i = Math.max(0, Math.min(sizes.length - 1, sizes.indexOf(cur) + delta));
-    if (sizes.indexOf(cur) === -1) i = delta > 0 ? 3 : 1;
+    if (sizes.indexOf(cur) === -1) { // a size from the iPad's own text setting (28 or 33 among the larger ones): the next step from it
+      const up = sizes.findIndex((x) => x > cur), down = sizes.length - 1 - [...sizes].reverse().findIndex((x) => x < cur);
+      i = delta > 0 ? (up === -1 ? sizes.length - 1 : up) : (down >= sizes.length ? 0 : down);
+    }
     keepVerse(() => document.documentElement.style.setProperty("--reading-size", sizes[i] + "px")); // he stays at his verse
     store.set("readingSize", sizes[i]);
     fitReaderBars(); fitSelectBar(); measureBar(); // the bars' words grew or shrank with it: what folds away is worked out again
@@ -4355,7 +4362,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     if (e.pointerType === "mouse") { wakeControls(); return; }
     const r = stage.getBoundingClientRect();
     if (e.clientY - r.top < 120 && r.right - e.clientX < 220) {
-      if (!stage.classList.contains("show-controls")) wakingTouch = Date.now();
+      if (!stage.classList.contains("show-controls") && !stage.querySelector(".stage-controls:focus-within")) wakingTouch = Date.now(); // controls showing (by focus too) take the tap
       wakeControls();
     }
   }, { passive: true });

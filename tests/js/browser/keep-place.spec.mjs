@@ -30,6 +30,14 @@ const putVerse = (page, n, share) => page.evaluate(([n, share]) => {
   const dy = p.getBoundingClientRect().top - (box.top + box.height * share);
   if (scrolls) pane.scrollTop += dy; else scrollBy(0, dy);
 }, [n, share]);
+// the first verse that begins below the bars at the top
+const firstInView = (page) => page.evaluate(() => {
+  const pane = document.querySelector("#reader"); const scrolls = /auto|scroll/.test(getComputedStyle(pane).overflowY);
+  let top = Math.max(scrolls ? pane.getBoundingClientRect().top : 0, document.querySelector("#reader .reader-bar")?.getBoundingClientRect().bottom || 0);
+  const head = document.querySelector("header.bar"); if (!scrolls && head && getComputedStyle(head).position !== "static") top = Math.max(top, head.getBoundingClientRect().bottom);
+  const v = [...document.querySelectorAll("#reader .doc p.verse")].find((p) => p.getBoundingClientRect().top >= top - 4);
+  return v ? parseInt(v.id.slice(1), 10) : null;
+});
 const inView = (page, sel) => page.evaluate((sel) => {
   const n = [...document.querySelectorAll(sel)].find((x) => x.offsetParent);
   if (!n) return null;
@@ -76,13 +84,14 @@ export default async function run(browser, { BASE, PASS }) {
     await greek(page); await page.waitForTimeout(1200);
     if (await page.$("#reader .orig")) errors.push(`${tag}: the Greek did not hide`);
     check("Greek hidden", 25, was, await topOf(page, 25));
-    for (const [n, share] of [[34, 0.3], [22, 0.28]]) { // read on, or back up with 25 still on screen
-      await putVerse(page, n, share); await page.waitForTimeout(700);
+    for (const [to, share] of [[34, 0.3], [22, 0.28], [40, 0.45]]) { // read on, back up with 25 still on screen, read near the end
+      await putVerse(page, to, share); await page.waitForTimeout(700);
+      const n = await firstInView(page); // the verse at the top of what shows stays there (nothing he sees goes off the top)
       was = await topOf(page, n);
       await greek(page); await page.waitForSelector("#reader .orig .ow", { timeout: 15000 }); await page.waitForTimeout(1200);
-      check(`read to ${n}, Greek shown`, n, was, await topOf(page, n));
+      check(`read to ${to}, Greek shown`, n, was, await topOf(page, n));
       await greek(page); await page.waitForTimeout(1200);
-      check(`read to ${n}, Greek hidden`, n, was, await topOf(page, n));
+      check(`read to ${to}, Greek hidden`, n, was, await topOf(page, n));
     }
 
     // 2. text size, and a turn of the iPad
