@@ -56,6 +56,23 @@ export default async function run(browser, { BASE, PASS }) {
       console.log(`${tag} Greek hidden: verse 25 at ${hidden}`);
       if (await page.$("#reader .orig")) errors.push(`${tag}: the Greek did not hide`);
       if (Math.abs(hidden - before) > 24) errors.push(`${tag}: hiding the Greek moved verse 25 from ${before} to ${hidden}`);
+      // read on by hand to verse 34 (a quarter of the way down), then show the Greek: 34 stays
+      await page.evaluate(() => {
+        const p = document.querySelector("#reader .doc #p34"); if (!p) return;
+        const pane = document.querySelector("#reader"); const scrolls = /auto|scroll/.test(getComputedStyle(pane).overflowY);
+        const box = scrolls ? pane.getBoundingClientRect() : { top: 0, height: innerHeight };
+        const dy = p.getBoundingClientRect().top - (box.top + box.height * 0.3);
+        if (scrolls) pane.scrollTop += dy; else scrollBy(0, dy);
+      });
+      await page.waitForTimeout(700);
+      const at34 = await topOf(page, 34);
+      await readerTool(page, "Greek", "#reader .reader-bar .orig-btn");
+      await page.waitForSelector("#reader .orig .ow", { timeout: 15000 });
+      await page.waitForTimeout(1200);
+      const then34 = await topOf(page, 34);
+      console.log(`${tag} read on: verse 34 at ${at34}, Greek shown, then ${then34}`);
+      if (at34 == null || Math.abs(then34 - at34) > 24) errors.push(`${tag}: showing the Greek moved verse 34 from ${at34} to ${then34}`);
+      await readerTool(page, "Greek", "#reader .reader-bar .orig-btn"); await page.waitForTimeout(800);
     }
 
     // 2. up to the book, up to the shelf: the book he was reading is in view

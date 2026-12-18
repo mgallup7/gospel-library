@@ -3977,11 +3977,16 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   function keepVerse(change) {
     const body = $(".doc", readerPane);
     if (!body || readerPane.hidden) { change(); return; }
-    const { top } = readingBox();
+    // The verse he is reading: the one he came to, while it is in view, or else the one across the
+    // line a quarter of the way down (where a verse he goes to is put), not the one half gone at the top.
+    const { top, box } = readingBox();
+    const line = top + Math.max(40, (box.bottom - top) * 0.25);
     let anchor = null, off = 0;
-    for (const n of body.querySelectorAll(`${UNIT_SEL}, .orig`)) {
+    const came = body.querySelector(".is-target");
+    if (came && came.matches(UNIT_SEL)) { const r = came.getBoundingClientRect(); if (r.top >= top - 4 && r.top < box.bottom - 40) { anchor = came; off = r.top; } }
+    if (!anchor) for (const n of body.querySelectorAll(`${UNIT_SEL}, .orig`)) {
       const r = n.getBoundingClientRect();
-      if (r.bottom <= top + 4) continue;
+      if (r.bottom <= line) continue;
       if (n.matches(".orig")) { // the words under a verse, at the top: the verse they belong to goes to the top
         const v = n.previousElementSibling;
         if (v && v.matches(UNIT_SEL)) { anchor = v; off = top + 8; break; }
