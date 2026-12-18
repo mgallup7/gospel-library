@@ -17,7 +17,7 @@ import time
 
 from . import config, scriptures
 from .db import Store, now
-from .fetch import FetchError, Fetcher, NotFound
+from .fetch import FetchError, Fetcher, NoState, NotFound
 from .parse import ParsedDoc, parse_content
 from . import toc as toc_mod
 from .toc import Node, Toc
@@ -43,6 +43,9 @@ class Syncer:
         run_id = self.store.start_run()
         started = time.monotonic()
         notes = []
+        if not self.fetcher.offline and self.store.get_meta("revived-after-new-frame") is None:
+            log.info("the site's new frame: looking again at what the old reader set aside: %s",
+                     self.store.revive_after_new_frame())
         try:
             for sort, coll in enumerate(config.COLLECTIONS):
                 if slugs and coll["slug"] not in slugs:
@@ -156,6 +159,8 @@ class Syncer:
                 return found
         except NotFound:
             return None
+        except NoState:
+            pass  # the site's newer frame: the table of contents is in the page's payload
         except FetchError as exc:
             log.warning("   page state unavailable for %s (%s)", uri, exc)
             if self._note_error():
