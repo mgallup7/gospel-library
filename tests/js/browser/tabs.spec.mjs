@@ -46,7 +46,7 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     await page.click("#homeBody .shelf-tile:has-text('Scriptures')"); await page.waitForTimeout(400);
     await page.evaluate(async () => { const d = await window.GL.api("doc", { uri: "/scriptures/bofm/alma/32" }); window.GL.openDoc(d.id, "p21"); });
     await page.waitForSelector("#reader .doc #p21", { timeout: 15000 });
-    await page.waitForTimeout(400);
+    await page.waitForTimeout(1200); // the opening's hold on the verse (and the Hebrew or Greek coming in under it) is over before a scroll by script
     await page.evaluate(() => { const r = document.querySelector("#reader"); if (getComputedStyle(r).overflowY === "auto") r.scrollTop = 640; else window.scrollTo(0, 640); });
     await page.waitForTimeout(150);
     const deep = await at();
