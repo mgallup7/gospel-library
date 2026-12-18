@@ -34,7 +34,7 @@ import { foldGlosses, exampleOf, grammarMeaning, outlineOf, meaningsOf, literalL
     if (!bar.isConnected) return;
     const lang = BIBLE[doc.volume];
     const btn = el("button", { type: "button", class: "text-btn orig-btn", text: NAME[lang], title: `Show the ${NAME[lang]} under each verse` });
-    btn.addEventListener("click", () => (body.classList.contains("with-orig") ? hide(body, btn) : show(doc, body, btn, true, true)));
+    btn.addEventListener("click", () => (body.classList.contains("with-orig") ? hide(body, btn) : show(doc, body, btn)));
     const anchor = bar.querySelector(".size-btns") || bar.querySelector('[aria-label="Present"]'); // before the text sizes, so it stays in the bar when they fold into the menu
     if (anchor) anchor.before(btn); else bar.append(btn);
     if (store.get("orig")) show(doc, body, btn);
@@ -43,9 +43,7 @@ import { foldGlosses, exampleOf, grammarMeaning, outlineOf, meaningsOf, literalL
   // keep: the choice is remembered and the tiles take the reader's word colors. The second pane
   // (beside.js, through tiles below) passes false: its tiles are a reading copy, and showing
   // them there does not turn them on in the reader.
-  // steady: shown by his tap, so the verse he is reading stays where it is on the screen (GL.keepVerse);
-  // shown as a chapter opens, the opening places the page itself.
-  async function show(doc, body, btn, keep = true, steady = false) {
+  async function show(doc, body, btn, keep = true) {
     btn.disabled = true;
     let data;
     try { data = await GL().api("original", { doc_id: doc.id }); }
@@ -71,7 +69,9 @@ import { foldGlosses, exampleOf, grammarMeaning, outlineOf, meaningsOf, literalL
       const first = body.querySelector("p.verse");
       if (title && first) { first.before(block(title, data, true)); placed++; }
     };
-    if (steady && GL().keepVerse) GL().keepVerse(put); else put();
+    // the reader's own page keeps the verse he is reading as the words come in under every verse
+    // (by his tap, or as a chapter opens or comes back with them on); a page beside it places itself
+    if (keep && GL().keepVerse) GL().keepVerse(put); else put();
     if (!placed) { GL().toast("The verses here could not be matched to the original text."); }
     if (keep) { shown = { uri: doc.uri, body }; paintTiles(); }
     if (!body.querySelector(".orig-credit")) body.append(el("div", { class: "orig-credit" }, [

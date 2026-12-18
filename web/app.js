@@ -443,7 +443,9 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   let shelfNamed = null;
   const browseKey = (b) => JSON.stringify([b?.tab || null, ...BROWSE_KEYS.map((k) => b?.[k] ?? null)]);
   const shelfDepth = (b) => !!(b && (b.year || b.bookUri || b.book || b.series));
-  function nameShelf(name) { shelfNamed = { key: browseKey(state.browse), name }; if (state.within && !state.q.trim() && state.within.name !== name) { state.within.name = name; syncControls(); } nameEntry(); }
+  function nameShelf(name) {
+    const h = $("#homeBody .home-head h2"); if (h && name) h.textContent = name; // inside a shelf the heading names where he is (Mark, not Scriptures)
+    shelfNamed = { key: browseKey(state.browse), name }; if (state.within && !state.q.trim() && state.within.name !== name) { state.within.name = name; syncControls(); } nameEntry(); }
   // The place in the shelves a search is kept to: inside a book of scripture, a year of conference,
   // a manual or one series of the Papers, the search box searches that and nothing else. Leaving
   // for the Library, tapping a shelf's button over the results, or "Search all of…" widens it.
@@ -465,13 +467,21 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   // Where the view was scrolled, kept on the entry being left. A path that redraws before it pushes
   // calls this first; push() then keeps that reading instead of measuring the new view.
   let leavingScroll = null;
-  function rememberScroll() { leavingScroll = { list: listPane.scrollTop, reader: readerPane.scrollTop, win: window.scrollY, study: studyScroll, at: Date.now() }; setEntry({ scroll: leavingScroll }); }
+  // The place is kept as pixels and, on a page, as the verse he was reading and its height: the text
+  // made larger, the Hebrew or Greek turned on, or the iPad turned since would move the pixels.
+  function rememberScroll() {
+    let verse = null;
+    try { const p = takePlace(); if (p && p.node.id) verse = { pid: p.node.id, off: Math.round(p.off) }; } catch (_) {}
+    leavingScroll = { list: listPane.scrollTop, reader: readerPane.scrollTop, win: window.scrollY, study: studyScroll, verse, at: Date.now() };
+    setEntry({ scroll: leavingScroll });
+  }
   // A reload (or the system putting the app away and starting it again) comes back to the same
   // address; the place on the page is written into the entry as the page is hidden, and which of
   // the page and the board was showing beside the Deck when the switch changes (refreshSwitches),
   // and the start reads them back.
   let placing = 0, placingUntil = 0; // holdPlace: a place being set is not read back as the place he chose
-  const keepPlace = () => { if (!state.ready || history.state?.overlay || switching || Date.now() < placingUntil) return; const was = leavingScroll; rememberScroll(); leavingScroll = was; };
+  // (a page covered by the list keeps the place it was covered at: the list's own scroll is not it)
+  const keepPlace = () => { if (!state.ready || history.state?.overlay || switching || Date.now() < placingUntil || leavingScroll?.covered) return; const was = leavingScroll; rememberScroll(); leavingScroll = was; };
   window.addEventListener("pagehide", keepPlace);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") keepPlace(); });
   // (a browser may not keep what is written while the page is going away, so the place is also
@@ -486,7 +496,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     // a move from inside a sheet is never a refinement of the entry under it: the marker becomes the new place
     if (replace && !history.state?.overlay) { leavingScroll = null; history.replaceState({ ...(history.state || {}), n: here(), label: labelNow(), list: labelNow(true), place: history.state?.place || null }, "", url); refreshTrailButtons(); syncPlace(); return; }
     const fromOverlay = !!history.state?.overlay;
-    if (!fromOverlay && (!leavingScroll || Date.now() - leavingScroll.at > 2000)) rememberScroll(); // a reading older than the move it was taken for is stale
+    if (!fromOverlay && (!leavingScroll || (!leavingScroll.covered && Date.now() - leavingScroll.at > 2000))) rememberScroll(); // a reading older than the move it was taken for is stale (not one taken as the list covered the page)
     leavingScroll = null;
     const prevUrl = location.hash || "#";
     // the same page before and after, beside a list that changes: Back names the list it brings back
@@ -595,7 +605,8 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   // Edge swipes in the home-screen app, where iOS keeps its own gesture for itself: in from the
   // left edge goes back, in from the right edge goes forward. In Safari the system gesture does
   // this already, so the app stays out of its way there.
-  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  // (the TestFlight app is a web view with the system's own back gesture off: it is the home-screen app's case)
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true || !!NATIVE;
   if (standalone) {
     // It begins within 16pt of the edge (the verses begin at 20, so a finger on a line's first
     // word is not on the edge), is over within 400 ms, and never happens while words are
@@ -781,18 +792,27 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       readerPane.scrollTop = restore.reader || 0;
       window.scrollTo(0, restore.win || 0);
       // with a page showing, its place is held until the page has settled (holdPlace)
-      if ((state.docId || state.studyId) && !readerPane.hidden) holdPlace(() => (readerScrolls() ? restore.reader || 0 : restore.win || 0));
+      if ((state.docId || state.studyId) && !readerPane.hidden) {
+        const v = restore.verse && state.docId ? $(`.doc #${CSS.escape(restore.verse.pid)}`, readerPane) : null;
+        if (v) holdPlace(aimAt({ node: v, off: restore.verse.off })); // the verse, wherever the pixels now put it
+        else holdPlace(() => (readerScrolls() ? restore.reader || 0 : restore.win || 0));
+      }
     }
     nameEntry();
     refreshTrailButtons();
   }
   function showList() {
+    // on a phone the list covers the page: where he was reading is kept now, before the window goes to
+    // the list's top, and stands until the step that follows is taken however long the typing takes
+    // (a search typed over Mark 5:30 used to leave Mark 5 at its top on Back)
+    if (!wide() && !readerPane.hidden && !history.state?.overlay) { rememberScroll(); leavingScroll.covered = true; }
     listPane.hidden = false;
     if (wide()) placePanes(); else { readerPane.hidden = true; panelPane.hidden = true; syncPanes(); window.scrollTo(0, 0); } // a list starts at its top (a restore puts it back after)
     document.body.classList.toggle("reading", !wide() && !readerPane.hidden);
     syncControls();
   }
   function showReader() {
+    if (leavingScroll) leavingScroll.covered = false;
     listPane.hidden = !wide();
     if (wide()) placePanes(); else { readerPane.hidden = false; panelPane.hidden = true; syncPanes(); }
     document.body.classList.toggle("reading", !wide());
@@ -1480,6 +1500,13 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   }
   function markActive() {
     for (const b of listPane.querySelectorAll("[data-doc]")) b.classList.toggle("on", Number(b.dataset.doc) === state.docId);
+    // the Scriptures shelf: the book of the page open beside it
+    const open = state.docId && currentDoc?.id === state.docId && currentDoc.collection === "scriptures" ? currentDoc.book_slug : null;
+    if (open) for (const c of listPane.querySelectorAll(".shelf .chip[data-book]")) {
+      const on = c.dataset.book === open;
+      c.classList.toggle("on", on);
+      if (on) { c.setAttribute("aria-current", "true"); bringIntoList(c); } else c.removeAttribute("aria-current");
+    }
   }
 
   // -------------------------------------------------------------- home ----
@@ -1729,14 +1756,16 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     const shelf = await api("scriptures");
     // The book he is reading, or read last: its chip is marked, and the shelf opens with it in
     // view, not at Genesis. Back to a shelf left scrolled keeps that scroll instead (render's restore).
-    const reading = currentDoc?.collection === "scriptures" && currentDoc.book_slug ? currentDoc.book_slug : store.get("scriptureBook");
+    // (a page still opening is not known yet: markActive marks its book when it is)
+    const open = state.docId ? (currentDoc?.id === state.docId ? currentDoc : undefined) : null;
+    const reading = open === undefined ? null : open?.collection === "scriptures" && open.book_slug ? open.book_slug : store.get("scriptureBook");
     if (!b.book) {
       let mine = null;
       for (const vol of shelf.volumes) {
         body.append(el("h2", { text: vol.name }));
         const row = el("div", { class: "shelf" });
         for (const bk of vol.books) {
-          const chip = el("button", { class: "chip" + (bk.slug === reading ? " on" : ""), text: bk.name.replace("JST, ", ""), onclick: () => go({ tab: "scriptures", book: bk.slug }) });
+          const chip = el("button", { class: "chip" + (bk.slug === reading ? " on" : ""), "data-book": bk.slug, text: bk.name.replace("JST, ", "JST "), onclick: () => go({ tab: "scriptures", book: bk.slug }) });
           if (bk.slug === reading) { mine = chip; chip.setAttribute("aria-current", "true"); }
           row.append(chip);
         }
@@ -1747,14 +1776,14 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     }
     const bk = shelf.volumes.flatMap((v) => v.books).find((x) => x.slug === b.book);
     store.set("scriptureBook", b.book);
-    nameShelf(bk.name.replace("JST, ", ""));
+    nameShelf(bk.name.replace("JST, ", "JST "));
     body.append(el("div", { class: "crumbs" }, [el("button", { text: "Scriptures", onclick: () => goUp({ tab: "scriptures" }) }), el("span", { text: bk.name })]));
     const grid = el("div", { class: "chapters" });
     // the chapter he is in (or was in last) is marked, and a long book (Psalms, Alma) opens with it in view
-    const lastChapter = currentDoc?.book_slug === b.book ? currentDoc.id : null;
+    const lastChapter = currentDoc?.book_slug === b.book && (!state.docId || state.docId === currentDoc.id) ? currentDoc.id : null;
     let mineCh = null;
     for (const c of bk.chapters) {
-      const btn = el("button", { text: String(c.n), disabled: !c.doc_id, onclick: () => openDoc(c.doc_id, null) });
+      const btn = el("button", { text: String(c.n), disabled: !c.doc_id, "data-doc": c.doc_id || "", onclick: () => openDoc(c.doc_id, null) });
       if (lastChapter && c.doc_id === lastChapter) { btn.classList.add("on"); btn.setAttribute("aria-current", "page"); mineCh = btn; }
       grid.append(btn);
     }
@@ -1797,16 +1826,17 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   async function renderBookToc(body, uri, up, upName = "Back") {
     const book = await api("book", { uri });
     if (up) nameShelf(book.title);
-    if (up) body.append(el("div", { class: "crumbs" }, [el("button", { text: upName, onclick: up }), el("span", { text: book.title })]));
-    else body.append(el("h2", { text: book.title }));
+    const plain = (t) => String(t || "").replace(/<[^>]*>/g, ""); // a title can carry the site's own markup (<cite>)
+    if (up) body.append(el("div", { class: "crumbs" }, [el("button", { text: upName, onclick: up }), el("span", { text: plain(book.title) })]));
+    else body.append(el("h2", { text: plain(book.title) }));
     for (const n of book.nodes || []) {
-      if (n.kind === "section") body.append(el("div", { class: "toc-row section", role: "heading", "aria-level": "3" }, [el("div", { class: "t", text: n.title })]));
+      if (n.kind === "section") body.append(el("div", { class: "toc-row section", role: "heading", "aria-level": "3" }, [el("div", { class: "t", text: plain(n.title) })]));
       else if (state.browse?.tab === "hymns" && /^\d+$/.test(n.subtitle || "")) body.append(el("button", { class: "toc-row hymn", disabled: !n.doc_id, "data-doc": n.doc_id, "aria-label": `Hymn ${n.subtitle}, ${n.title}`,
         onclick: () => n.doc_id && openHymn({ n: Number(n.subtitle), id: n.doc_id }) }, [
           el("div", { class: "t" }, [n.title, hymnData && hymnData.byId.get(Number(n.doc_id))?.words === false ? el("span", { class: "hymn-bare", text: "no words in this app" }) : null].filter(Boolean)),
           el("div", { class: "s", text: n.subtitle })]));
       else body.append(el("button", { class: "toc-row" + (n.depth > 1 ? " sub" : ""), disabled: !n.doc_id, "data-doc": n.doc_id, onclick: () => n.doc_id && openDoc(n.doc_id, null) }, [
-        el("div", { class: "t", text: n.title }), el("div", { class: "s", text: n.subtitle || "" })]));
+        el("div", { class: "t", text: plain(n.title) }), el("div", { class: "s", text: plain(n.subtitle) })]));
     }
   }
 
@@ -3521,7 +3551,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       el("button", { type: "button", role: "menuitem", onclick: () => { shut(); act(); } }, [el("span", { class: "g", html: icon }), label])));
     const btn = el("button", { type: "button", "aria-haspopup": "menu", "aria-expanded": "false", ...btnAttrs, onclick: (e) => { e.stopPropagation(); if (menu.hidden) open(); else shut(); } });
     const wrap = el("span", { class: cls }, [btn, menu]);
-    const away = (e) => { if (!wrap.contains(e.target)) { shut(); swallowTap(e); } };
+    const away = (e) => { if (!wrap.isConnected) { shut(); return; } if (!wrap.contains(e.target)) { shut(); swallowTap(e); } }; // a menu left open on a page since replaced takes nobody's tap
     menu.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); shut(); btn.focus(); } });
     function open() { menu.hidden = false; btn.setAttribute("aria-expanded", "true"); document.addEventListener("pointerdown", away, true); menu.querySelector("button")?.focus({ preventScroll: true }); }
     function shut() { menu.hidden = true; btn.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", away, true); }
@@ -3971,37 +4001,58 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     if (!pane) { const head = $("header.bar"); if (head) { const h = head.getBoundingClientRect(); if (getComputedStyle(head).position !== "static") top = Math.max(top, Math.max(0, h.bottom) + barH); } }
     return { pane, box, top };
   }
-  // Something that changes the page's height above where he is reading (the Hebrew or Greek shown
-  // or hidden under every verse) keeps him at the same verse, at the same height on the screen.
-  // The verse at the top of what shows is taken before the change and held there after it.
-  function keepVerse(change) {
+  // Where he is reading, as a verse and its height on the screen: the verse he came to while it is
+  // still about where it was put, or else the one across the line a quarter of the way down (where a
+  // verse he goes to is put), not the one half gone at the top. At the very top of the page, nothing:
+  // the top is the place. Words under a verse (the Hebrew or Greek) count as their verse.
+  function takePlace() {
     const body = $(".doc", readerPane);
-    if (!body || readerPane.hidden) { change(); return; }
-    // The verse he is reading: the one he came to, while it is in view, or else the one across the
-    // line a quarter of the way down (where a verse he goes to is put), not the one half gone at the top.
-    const { top, box } = readingBox();
+    if (!body || readerPane.hidden) return null;
+    const { top, box, pane } = readingBox();
+    if ((pane ? readerPane.scrollTop : window.scrollY) <= 4) return null;
     const line = top + Math.max(40, (box.bottom - top) * 0.25);
-    let anchor = null, off = 0;
     const came = body.querySelector(".is-target");
-    if (came && came.matches(UNIT_SEL)) { const r = came.getBoundingClientRect(); if (r.top >= top - 4 && r.top < box.bottom - 40) { anchor = came; off = r.top; } }
-    if (!anchor) for (const n of body.querySelectorAll(`${UNIT_SEL}, .orig`)) {
+    if (came && came.matches(UNIT_SEL)) { const r = came.getBoundingClientRect(); if (r.top >= top - 4 && r.top <= line + 8) return { node: came, off: r.top }; }
+    for (const n of body.querySelectorAll(`${UNIT_SEL}, .orig`)) {
       const r = n.getBoundingClientRect();
       if (r.bottom <= line) continue;
-      if (n.matches(".orig")) { // the words under a verse, at the top: the verse they belong to goes to the top
+      if (n.matches(".orig")) { // the words under a verse, across the line: the verse they belong to goes to the top
         const v = n.previousElementSibling;
-        if (v && v.matches(UNIT_SEL)) { anchor = v; off = top + 8; break; }
+        if (v && v.matches(UNIT_SEL)) return { node: v, off: top + 8 };
         continue;
       }
-      anchor = n; off = r.top; break;
+      return { node: n, off: r.top };
     }
-    change();
-    if (!anchor) return;
-    holdPlace(() => {
-      if (!anchor.isConnected) return null;
-      const now = readerScrolls() ? readerPane.scrollTop : window.scrollY;
-      return Math.round(now + anchor.getBoundingClientRect().top - off);
-    }, { ms: 600 });
+    return null;
   }
+  // the scroller's offset that puts a place back at its height (holdPlace's aim)
+  function aimAt(place) {
+    return () => {
+      if (!place?.node?.isConnected) return null;
+      const now = readerScrolls() ? readerPane.scrollTop : window.scrollY;
+      return Math.round(now + place.node.getBoundingClientRect().top - place.off);
+    };
+  }
+  // Something that changes the page's height above where he is reading (the Hebrew or Greek shown
+  // or hidden, the text made larger or smaller) keeps him at the same verse, at the same height.
+  function keepVerse(change) {
+    const place = takePlace();
+    change();
+    if (place) holdPlace(aimAt(place), { ms: 600 });
+  }
+  // Turning the iPad (or unfolding the Duo) changes every line's length. Safari before 27 does not
+  // hold the page by itself, so the verse he was reading is noted as he scrolls and put back after.
+  let lastPlace = null, placeTick = 0;
+  const notePlace = () => { clearTimeout(placeTick); placeTick = setTimeout(() => { if (Date.now() > placingUntil) lastPlace = takePlace(); }, 150); }; // once the page is still
+  readerPane.addEventListener("scroll", notePlace, { passive: true });
+  window.addEventListener("scroll", notePlace, { passive: true });
+  let lastWidth = window.innerWidth;
+  window.addEventListener("resize", () => {
+    if (window.innerWidth === lastWidth) return; // the keyboard or the bars, not a turn
+    lastWidth = window.innerWidth;
+    const place = lastPlace;
+    if (place && place.node.isConnected && Date.now() > placingUntil) holdPlace(aimAt(place), { ms: 800 });
+  });
   function offsetFor(target) {
     if (!target || !target.isConnected) return null;
     const r = target.getBoundingClientRect();
@@ -4097,7 +4148,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     const cur = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--reading-size")) || 17;
     let i = Math.max(0, Math.min(sizes.length - 1, sizes.indexOf(cur) + delta));
     if (sizes.indexOf(cur) === -1) i = delta > 0 ? 3 : 1;
-    document.documentElement.style.setProperty("--reading-size", sizes[i] + "px");
+    keepVerse(() => document.documentElement.style.setProperty("--reading-size", sizes[i] + "px")); // he stays at his verse
     store.set("readingSize", sizes[i]);
     fitReaderBars(); fitSelectBar(); measureBar(); // the bars' words grew or shrank with it: what folds away is worked out again
   }
@@ -4122,7 +4173,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     ].filter(Boolean));
     // "Aa" always, since the sizes are always in it; three dots beside it once Present and the rest have folded in
     const btn = el("button", { type: "button", class: "icon-btn size-pop-btn", "aria-label": "Text size and more", title: "Text size and more", "aria-haspopup": "menu", "aria-expanded": "false", onclick: (e) => { e.stopPropagation(); if (menu.hidden) openMenu(); else shut(); } }, [el("span", { class: "aa", text: "Aa" }), el("span", { class: "dots", html: ICON_MORE })]);
-    const away = (e) => { if (!wrap.contains(e.target)) { shut(); swallowTap(e); } };
+    const away = (e) => { if (!wrap.isConnected) { shut(); return; } if (!wrap.contains(e.target)) { shut(); swallowTap(e); } }; // a menu left open on a page since replaced takes nobody's tap
     const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); shut(); btn.focus(); } };
     function openMenu() {
       const ob = wrap.closest(".reader-bar")?.querySelector(".orig-btn"), item = menu.querySelector(".menu-orig");
