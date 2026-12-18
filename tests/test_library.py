@@ -881,3 +881,86 @@ def test_an_index_entry_is_kept_with_its_lines():
     assert texts["p3"] == "a light upon the snows, Matt. 5:14"
     assert "p2" not in texts and "chrome1" not in texts  # a later line of the block; the site's own menu
     assert all(p.kind in ("title", "para") for p in doc.paragraphs)
+
+
+def _new_frame_page(page: dict, text_rows: dict[str, str]) -> str:
+    """An HTML page of the site's newer frame: the payload sits in React data, split in chunks."""
+    lines = [f'0:["$","div",null,{{"children":{json.dumps(page)}}}]\n']
+    for rid, text in text_rows.items():
+        lines.append(f"{rid}:T{len(text.encode('utf-8')):x},{text}")
+    data = "".join(lines)
+    half = len(data) // 2
+    pushes = "".join(f"<script>self.__next_f.push({json.dumps([1, part])})</script>" for part in (data[:half], data[half:]))
+    return f"<html><body><div class=\"body\">furniture</div>{pushes}</body></html>"
+
+
+NEW_FRAME_CHAPTER = """<header><p class="title-number" id="title_number1">Chapter 32</p></header>
+<div class="body-block"><p class="verse" data-aid="9" id="p21"><span class="verse-number">21 </span>And now as I said concerning <a class="study-note-ref" href="#note21_a"><sup class="marker" data-value="a" aria-label="a"></sup>faith</a>—faith is not to have a perfect knowledge of things; “quoted” é.</p></div>"""
+
+NEW_FRAME_BOOK = """<header><h1 class="title">The Book</h1></header><nav class="manifest"><ul class="doc-map">
+<li><a href="/manual/the-book/one?lang=eng"><p class="title">One</p></a></li>
+<li><a href="/manual/the-book/two?lang=eng"><p class="title">Two</p></a></li></ul></nav>"""
+
+
+def test_new_frame_pages_are_read(tmp_path, monkeypatch):
+    """Since the site's new frame the content API answers 404; the page carries the payload."""
+    from gospel_library import fetch
+    from gospel_library.fetch import Fetcher, NotFound, RawCache, payload_from_page
+    from gospel_library.sync import Syncer
+
+    chapter = {"meta": {"seoTitle": "Alma 32", "pageAttributes": {"data-content-type": "chapter"}}, "head": {},
+               "body": "$40", "uri": "/scriptures/bofm/alma/32",
+               "associatedContent": {"footnotes": {"note21_a": {"marker": "21a", "pid": "9", "text": "TG Faith.", "referenceUris": []}}}}
+    page = _new_frame_page(chapter, {"40": NEW_FRAME_CHAPTER})
+    payload = payload_from_page(page, "/scriptures/bofm/alma/32")
+    doc = parse_content(payload, "/scriptures/bofm/alma/32")
+    assert doc.content_type == "chapter" and doc.paragraphs[-1].verse == 21
+    assert "perfect knowledge" in doc.paragraphs[-1].text and "é" in doc.paragraphs[-1].text
+    assert doc.footnotes[0].marker == "a" and doc.footnotes[0].pid == "9"  # the site gives the data-aid, as the API did
+    assert '<sup aria-label="a" class="marker" data-value="a">a</sup>' in doc.body_html or 'data-value="a">a</sup>' in doc.body_html
+    assert payload_from_page(page, "/scriptures/bofm/alma/33") is None
+
+    book = {"meta": {"seoTitle": "The Book", "contentsPage": True}, "head": {}, "body": NEW_FRAME_BOOK, "uri": "/manual/the-book"}
+    pages = {"/manual/the-book": _new_frame_page(book, {}), "/scriptures/bofm/alma/32": page}
+
+    class Response:
+        def __init__(self, text): self.text = text
+        def json(self): raise ValueError
+
+    calls = []
+
+    def fake_get(self, url):
+        calls.append(url)
+        if "/api/" in url:
+            raise NotFound(url)
+        uri = fetch.normalize_uri(url)
+        if uri not in pages:
+            raise NotFound(url)
+        return Response(pages[uri])
+
+    monkeypatch.setattr(Fetcher, "_get", fake_get)
+    monkeypatch.setattr(config, "DB_PATH", tmp_path / "lib.sqlite")
+    f = Fetcher(cache=RawCache(tmp_path / "raw.sqlite"))
+    store = Store(config.DB_PATH)
+    syncer = Syncer(store, f)
+    found = syncer.load_toc("/manual/the-book")
+    assert [n.uri for n in found.content_nodes] == ["/manual/the-book/one", "/manual/the-book/two"]
+    assert sum("/api/" not in c for c in calls) == 1  # the page is fetched once for state and payload
+    assert f.content("/scriptures/bofm/alma/32")["content"]["footnotes"]["note21_a"]["marker"] == "a"
+    with pytest.raises(NotFound):
+        f.content("/manual/the-book/gone")
+    assert not f.api_gone
+    f.content("/manual/the-book")
+    assert f.api_gone  # three pages served while the API said 404: stop asking it
+    before = sum("/api/" in c for c in calls)
+    f.content("/scriptures/bofm/alma/32")
+    assert sum("/api/" in c for c in calls) == before
+
+    # What the old reader set aside as gone is looked at again, once.
+    cid = store.collection_id("scriptures", "Scriptures", "books", 0)
+    did, _ = store.save_document(collection_id=cid, book_id=None, doc=doc, node=None, extra={})
+    store.defer_document(did, 365, status="gone")
+    assert store.revive_after_new_frame()["documents"] == 1
+    assert store.conn.execute("SELECT status FROM documents WHERE id=?", (did,)).fetchone()[0] == "ok"
+    assert store.get_meta("revived-after-new-frame")["documents"] == 1
+    store.close()
