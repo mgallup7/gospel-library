@@ -108,9 +108,11 @@ jobs:
   # iPhone Duo in a compatibility box (an iPhone mini's shape, letterboxed) instead of filling
   # either screen. The 27.1 SDK or later fills both edge to edge; Apple also requires the 27 SDK
   # for any upload from April 2027.
+  # (90 minutes: on a busy GitHub Mac, 18 Dec 2026, starting the Duo simulator took 27 to 40
+  # minutes where it usually takes 10, and the job was stopped at 45 twice before TestFlight)
   ios:
     runs-on: xcode-27
-    timeout-minutes: 45
+    timeout-minutes: 90
     defaults:
       run:
         working-directory: native
