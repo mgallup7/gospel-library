@@ -53,20 +53,25 @@ import { foldGlosses, exampleOf, grammarMeaning, outlineOf, meaningsOf, literalL
     if (!data || !data.available || !data.verses.length) { GL().toast("No original text for this chapter."); return; }
     if (keep) store.set("orig", true);
     btn.classList.add("on");
-    body.classList.add("with-orig");
     data.uri = doc.uri; data.title = doc.title; // for a word's highlight: the page it is on
     const byVerse = new Map(data.verses.map((v) => [v.verse, v]));
     let placed = 0;
-    for (const p of body.querySelectorAll("p.verse")) {
-      const n = verseNumber(p);
-      const v = byVerse.get(n);
-      if (!v) continue;
-      p.after(block(v, data));
-      placed++;
-    }
-    const title = byVerse.get(0);
-    const first = body.querySelector("p.verse");
-    if (title && first) { first.before(block(title, data, true)); placed++; }
+    const put = () => {
+      body.classList.add("with-orig");
+      for (const p of body.querySelectorAll("p.verse")) {
+        const n = verseNumber(p);
+        const v = byVerse.get(n);
+        if (!v) continue;
+        p.after(block(v, data));
+        placed++;
+      }
+      const title = byVerse.get(0);
+      const first = body.querySelector("p.verse");
+      if (title && first) { first.before(block(title, data, true)); placed++; }
+    };
+    // the reader's own page keeps the verse he is reading as the words come in under every verse
+    // (by his tap, or as a chapter opens or comes back with them on); a page beside it places itself
+    if (keep && GL().keepVerse) GL().keepVerse(put); else put();
     if (!placed) { GL().toast("The verses here could not be matched to the original text."); }
     if (keep) { shown = { uri: doc.uri, body }; paintTiles(); }
     if (!body.querySelector(".orig-credit")) body.append(el("div", { class: "orig-credit" }, [
@@ -109,8 +114,11 @@ import { foldGlosses, exampleOf, grammarMeaning, outlineOf, meaningsOf, literalL
   function hide(body, btn) {
     store.set("orig", false);
     btn.classList.remove("on");
-    body.classList.remove("with-orig");
-    for (const n of body.querySelectorAll(".orig, .orig-credit")) n.remove();
+    const take = () => {
+      body.classList.remove("with-orig");
+      for (const n of body.querySelectorAll(".orig, .orig-credit")) n.remove();
+    };
+    if (GL().keepVerse) GL().keepVerse(take); else take(); // the verse he is reading stays where it is
   }
   function verseNumber(p) {
     const num = p.querySelector(".verse-number");
