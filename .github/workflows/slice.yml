@@ -93,15 +93,15 @@ jobs:
         run: |
           cat > pub.pem <<'KEY'
           -----BEGIN PUBLIC KEY-----
-          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArO8+TBvbYwUgETkwKvdS
-          gEPT74Ird8hxyO1GgM4Ib2ZJm7Qw+2hXN6eYezRces5AnjoAtQIXgmkWmGSClkfa
-          MlmINvOKujjHpyEMZjp9umW3/JjMYvAwLHkZ8FoTwvirA1Yg9e3gdOCZ8efcgyIa
-          fJTW7C3RbxEoV4wxRoTyM+qVb+3ekBv60KJGEr1/Ie3lM3qbFefM8MOvdNCzosPE
-          m4ndpH8Fvu02F/Eneo+I4jpmWw1HSEu+zErV5NuNTP/Wvc91TfQtTB1VCzkFVROc
-          DDXtn5IaKDWTviQX/TlonFuD6V3L1+pBcJryNLdM2PnKroKpuiyayNJxpLXgrVTl
-          RydkXDitZMJlTgVU0ZohTmDpJl23TUD4NA4m/Fzi6+55BHxfQo5Ara6IGsvawdaK
-          i1kke+Wtq6aOQZHSk32EpUYMBQeOYTGcc9kXo7z3mRCfF3BAkCqMYE5/6Y8JzW98
-          A1TE+2lxxhjsA/HrL3SVp80v6P9gn9G28Pp5doJxx8QBAgMBAAE=
+          MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA9wntYMSX/65kGzZcVfI+
+          BGQY1xTdoIgnMX46S+r5jxoR0OgQqyvpyX7JFxDTrfNww+zPmP9wZr3WGvfneelg
+          KylT9xH7GfWkM6V+vzXcSCra4//dNh/fO9CDn5wtTnmYRjaQ0NRN9ufXkJguh6Wr
+          6oE50TPku4fHQRP/RPaEkB8UplGsv4c7YVDx5emOPIXOwTYUf/kzYqSgQdEzIxy6
+          oXPnR9Y5UQl1RqkgVFfLp0MhC74BdoiOojTWbM1wv8LVL96MCetPx8KRnB3bmKaC
+          V4fpizmCWpATDhWl8V/krKHYP3xdIFTU90be+kWSFg5dkN655cFmNre2WR93YijU
+          GYbdAdMgPSCQfo7uMPNIXtS3x1Q8FiYTUB5ACEzYuA7mYXF9MJlSGioAlXOi/NIY
+          wP4pK92LP9MPaCn9CnQWcC6qE4iwTj3QTutrQxTBwoQtZ869uVMp9l948HjyCVDP
+          HSWEFWKAn8fHTFSXDNEIxfm/7y5ra2IpffvEqsjLTCBRAgMBAAE=
           -----END PUBLIC KEY-----
           KEY
           sed -i 's/^ *//' pub.pem
