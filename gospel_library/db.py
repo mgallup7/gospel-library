@@ -362,6 +362,20 @@ class Store:
         self.conn.execute("UPDATE documents SET next_check=?, status=? WHERE id=?", (in_days(days), status, doc_id))
         self.conn.commit()
 
+    def revive_after_new_frame(self) -> dict:
+        """Look again at what the old reader gave up on once the site moved to its new frame.
+
+        From mid-December 2026 the content API answered 404 for every page, so re-checked pages
+        were set aside as gone, books whose contents had to be read fresh as missing, and new
+        pages as misses. None of that was the site's doing. Done once (meta key below)."""
+        stamp = now()
+        docs = self.conn.execute("UPDATE documents SET next_check=?, status='ok' WHERE status='gone'", (stamp,)).rowcount
+        books = self.conn.execute("UPDATE books SET toc_next_check=? WHERE status='missing'", (stamp,)).rowcount
+        misses = self.conn.execute("DELETE FROM misses").rowcount
+        self.set_meta("revived-after-new-frame", {"at": stamp, "documents": docs, "books": books, "misses": misses})
+        self.conn.commit()
+        return {"documents": docs, "books": books, "misses": misses}
+
     def due_documents(self, limit: int) -> list[sqlite3.Row]:
         return self.conn.execute(
             """SELECT d.id, d.uri, d.collection_id, d.book_id, c.slug AS collection
