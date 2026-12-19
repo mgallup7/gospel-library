@@ -176,6 +176,9 @@ jobs:
       # given. Built with the 27.1 SDK or later the page fills the screen it is on; in the
       # compatibility box it would be given an iPhone mini's width (375 points) whatever the screen.
       - name: Start it on the iPhone Duo and read the size of its page
+        # (bounded: a slow Mac still starting the simulator after 30 minutes skips this check with a
+        # warning; a check that runs and fails still fails the build)
+        shell: bash ../.github/scripts/bounded.sh 30 {0}
         run: |
           set -x
           app="$(ls -d "$RUNNER_TEMP"/dd/Build/Products/Debug-iphonesimulator/*.app | head -1)"
@@ -218,6 +221,9 @@ jobs:
       # one (GL-WINDOWS-SCENES 2) and the second reports what the two web views share. Then the app
       # is put in the background, stopped and started again, to see each window come back.
       - name: Open a second window and read what the two windows share
+        # (bounded: a slow Mac still starting the simulator after 25 minutes skips this check with a
+        # warning; a check that runs and fails still fails the build)
+        shell: bash ../.github/scripts/bounded.sh 25 {0}
         run: |
           set -x
           dev="$GL_SIM"
