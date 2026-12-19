@@ -202,8 +202,9 @@ Layers:
   The three simulator steps run under `.github/scripts/bounded.sh` (25, 30, 25 minutes; the
   owner chose this on 19 Dec 2026): a step still starting its simulator when time runs out passes
   with a warning and the later ones are skipped, so a slow GitHub Mac does not block TestFlight.
-  A check that runs and fails still fails the build. Look for that warning before saying a
-  build was checked on the simulator.
+  A check that runs and fails still fails the `ios` job. TestFlight waits only on the unit tests
+  and the WebKit suite, not on `ios`, which runs alongside (the owner's choice, 19 Dec 2026):
+  read its result and look for that warning before saying a build was checked on the simulator.
 
 A local test bench (the assistant's scratch space is wiped between sessions, so expect to
 rebuild it):

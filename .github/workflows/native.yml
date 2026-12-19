@@ -295,7 +295,9 @@ jobs:
   # cloud-managed one, so no certificate or password is kept here. Without the secrets the job
   # says so and stops, green.
   testflight:
-    needs: [ios, unit, regression]
+    # (not the simulator job: on slow GitHub Macs it has hung for hours; it still runs alongside and
+    # reports. The owner chose this on 19 Dec 2026.)
+    needs: [unit, regression]
     # only what is on main goes to people's devices: a branch run by hand stops at the simulator check
     if: github.ref == 'refs/heads/main'
     runs-on: xcode-27
