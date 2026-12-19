@@ -108,11 +108,11 @@ jobs:
   # iPhone Duo in a compatibility box (an iPhone mini's shape, letterboxed) instead of filling
   # either screen. The 27.1 SDK or later fills both edge to edge; Apple also requires the 27 SDK
   # for any upload from April 2027.
-  # (90 minutes: on a busy GitHub Mac, 18 Dec 2026, starting the Duo simulator took 27 to 40
-  # minutes where it usually takes 10, and the job was stopped at 45 twice before TestFlight)
+  # (120 minutes: on busy GitHub Macs, 18 and 19 Dec 2026, starting a simulator took 27 to 60
+  # minutes where it usually takes 10. Each simulator step is bounded by .github/scripts/bounded.sh.)
   ios:
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: native
@@ -139,6 +139,9 @@ jobs:
             -derivedDataPath "$RUNNER_TEMP/dd" CODE_SIGNING_ALLOWED=NO build | tail -40
           ls -d "$RUNNER_TEMP"/dd/Build/Products/Debug-iphonesimulator/*.app
       - name: Start it in the simulator and read what the web view can do
+        # (bounded, as the two below: a slow Mac still starting the simulator after 25 minutes skips
+        # the simulator checks with a warning; a check that runs and fails still fails the build)
+        shell: bash ../.github/scripts/bounded.sh 25 {0}
         run: |
           set -x
           app="$(ls -d "$RUNNER_TEMP"/dd/Build/Products/Debug-iphonesimulator/*.app | head -1)"
