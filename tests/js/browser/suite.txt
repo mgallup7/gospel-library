@@ -44,3 +44,4 @@ undo-more
 windows
 sync
 marks-sync
+places
