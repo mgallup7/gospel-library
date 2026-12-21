@@ -367,9 +367,10 @@ main > .pane { --safe-right: 0px; }
 .hc-s { font-size: var(--ui-13); color: var(--ink-2); }
 .hc-go { color: var(--accent); font-weight: 600; flex: none; }
 /* the places he keeps: small boxes, the first the place he was (app.js placesSection) */
-.place-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(124px, 1fr)); gap: 6px; }
-@media (max-width: 759px), (max-height: 499px) { .place-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } .place-cell.is-last { grid-column: span 2; } } /* three across; where he was takes two, room for its words and the bookmark */
+.place-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px; }
+@media (max-width: 759px), (max-height: 499px) { .place-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } } /* three across */
 .place-cell { position: relative; min-width: 0; display: flex; }
+.place-cell.is-last { grid-column: span 2; } /* where he was takes two boxes: room for its words and the bookmark */
 .place-box { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 1px; padding: 6px 10px; min-height: 48px; border: 1px solid var(--rule); border-radius: var(--r-card); text-align: left; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .place-box:active { background: var(--chrome); }
 .place-cell.is-last .place-box { background: var(--chrome); border-color: transparent; padding-right: 34px; }
