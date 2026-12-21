@@ -317,7 +317,14 @@ code before fixing, fixes what is broken, and brings navigation changes to him a
 
 ## 9. State on 10 December 2026
 
-Shipped: web v91 (18 Dec 2026): he stays where he was. Places are kept as a verse and its
+Shipped: web v93 (21 Dec 2026): Your places. Up to ten small boxes at the top of the library,
+each a page he kept with the bookmark in the reader bar, beside the automatic "where you were"
+(two boxes wide). A box reads as one reference (Alma 31:5), three across on a phone and the Duo.
+A box opened follows him through that book (his choice); hold a box to rename, move or remove.
+Synced with his marks. Waiting on him: press and hold with a real finger, sync between his devices,
+the open Duo screens.
+
+Before that: web v91 (18 Dec 2026): he stays where he was. Places are kept as a verse and its
 height, not pixels (`takePlace`, `aimAt`, `keepVerse` in `app.js`; `rememberScroll` saves
 `scroll.verse`), so Greek/Hebrew on or off, text size, turning the iPad and Back all keep the verse
 (the first verse that begins in view, or the arrival verse while it is near the quarter line). On the
