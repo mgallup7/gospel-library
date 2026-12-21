@@ -267,6 +267,13 @@ on his device only), the system keyboard, real-finger scrolling, TestFlight itse
   Books, Teachings of Presidents, Church history, Institute, Seminary, Come, Follow Me earlier
   years, Missionary lessons, Gospel Doctrine, older manuals), with the headings as chips
   (`.shelf-jump`). Add a book in `config.py`, run `bin/gen-web-data.py`, bump the shell.
+- Your places (v93): the boxes at the top of the library. `placesSection`, `Places`, `keepBtn`,
+  `followReading`, `openPlace` in `app.js`; rules in `web/lib/places.js` (up to 10, keep, follow,
+  merge, restore for Undo). Keep is the bookmark in the reader bar (in the Aa menu on a phone);
+  the first box is the automatic "where you were" with its own Keep. A box opened follows him
+  while he reads that book or turns the chapter (his choice, 21 Dec 2026); another book or a search
+  leaves it. Hold a box: Rename, Move to first, Remove (with Undo). Synced as the list `places`
+  beside `marks`. Tests `places.test.mjs`, browser spec `places`.
 - Split: `beside.js` (look, Swap, linked scrolling `parallel`/`follow`, the list over the
   pane, per-side text size).
 - Keyboard on iOS: `keyboardCame`, `covered(by:)`, and a `contentOffset` observer in

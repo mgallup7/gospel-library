@@ -6,6 +6,7 @@ import { pickDelta, looksLikeIos, iosVersion, needsNewerIos } from "./lib/checks
 import { esc, mb } from "./lib/format.js";
 import SHELF_GROUPS from "./lib/shelf-groups.js";
 import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrases } from "./lib/phrase.js";
+import * as Kept from "./lib/places.js";
 
 (() => {
   "use strict";
@@ -1082,6 +1083,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   }
   async function runSearch({ typeahead = false, silent = false, more = false, restore = null } = {}) {
     let q = state.q.trim();
+    if (!typeahead && !silent && !more) setActive(null); // a page found by search does not move the box he was reading from
     // too short to search: back where the search began, and the address with it (no #search?q=a left behind)
     if (q.length < 2) {
       leaveSearch(); state.q = ""; state.view = null;
@@ -1640,22 +1642,209 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     push();
   }
 
+  // ------------------------------------------------------------ places ----
+  // The places he keeps: up to ten boxes at the top of the library, each a page he chose with
+  // Keep (the pin in the page's bar), beside the box of where he was. The rules are in
+  // lib/places.js. A box he opens is the one he is reading from: it follows him through that
+  // book (his choice, 21 Dec 2026) until he goes to another book or searches. They travel to his
+  // other devices with his marks (sync.js), as the list "places".
+  const ICON_PIN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h10v17l-5-3.6L7 20z"/></svg>';
+  const placeHeard = new Set();
+  let activePlace = store.get("placeActive", null), stepping = false;
+  const Places = {
+    all: () => { const l = store.get("places", []); return Array.isArray(l) ? l : []; },
+    boxes: () => Kept.live(Places.all()),
+    save(list, loud = true) {
+      store.set("places", list);
+      refreshKeepButtons(); refreshPlaces();
+      if (loud) for (const fn of [...placeHeard]) { try { fn({ local: true }); } catch (_) {} }
+    },
+    // what sync.js asks of a store
+    dump: async () => Places.all(),
+    merge: async (records) => { const list = Kept.merge(Places.all(), records); store.set("places", list); refreshKeepButtons(); refreshPlaces(); },
+    onChange: (fn) => { placeHeard.add(fn); },
+  };
+  window.Places = Places;
+  function setActive(id) { activePlace = id || null; if (id) store.set("placeActive", id); else store.del("placeActive"); }
+  const boxName = (p) => p.name || p.title || "This page";
+  const bookKey = (doc) => (doc.collection === "scriptures" && doc.book_slug ? doc.book_slug : doc.book?.uri || "");
+  function hereAt(pid) {
+    const d = currentDoc;
+    const verse = d.collection === "scriptures" && /^p\d+$/.test(pid || "") ? Number(pid.slice(1)) : null;
+    return { uri: d.uri, doc_id: d.id, title: d.title, where: crumbFor(d), pid: pid || null, verse, book: bookKey(d) };
+  }
+  const reading = () => !!currentDoc && state.docId === currentDoc.id && !readerPane.hidden;
+  const keptHere = () => (currentDoc ? Kept.find(Places.all(), currentDoc.uri) : null);
+  // the box he is reading from follows the page and the verse (lib/places.js follow)
+  function followReading(pid) {
+    if (!activePlace || !currentDoc) return;
+    const r = Kept.follow(Places.all(), activePlace, hereAt(pid), { stepped: stepping });
+    if (r.stop) { setActive(null); return; }
+    if (r.moved) Places.save(r.list, r.moved === "page"); // a verse alone rides along with the next sync
+  }
+  async function openPlace(p) {
+    setActive(p.id);
+    let id = p.doc_id;
+    // the address outlasts a rebuild of the library; the number may not
+    try { const d = await api("doc", { uri: p.uri }); if (d) id = d.id; else { toast("That page is not in the library now."); return; } } catch (_) {}
+    openDoc(id, p.pid || null);
+  }
+  // Keep (or let go of) the page open now. anchor: the button pressed, for the list of boxes when all ten are full.
+  function toggleKeep(anchor) {
+    if (!reading()) return;
+    const had = keptHere();
+    const before = Places.all();
+    if (had) {
+      Places.save(Kept.remove(before, had.id));
+      if (activePlace === had.id) setActive(null);
+      toast(`Taken out of your places: ${boxName(had)}`, { action: "Undo", onAction: () => Places.save(Kept.restore(before, Places.all())) });
+      return;
+    }
+    keepHere(anchor, null);
+  }
+  function keepHere(anchor, replace) {
+    if (!reading()) return;
+    const before = Places.all();
+    const r = Kept.keep(before, hereAt(topUnit({ preferTarget: true })?.id || state.pid), { replace });
+    if (r.full) { chooseReplace(anchor); return; }
+    Places.save(r.list);
+    setActive(r.place.id);
+    toast(`Kept in your places: ${boxName(r.place)}`, { action: "Undo", onAction: () => { Places.save(Kept.restore(before, Places.all())); if (activePlace === r.place.id) setActive(null); } });
+  }
+  function chooseReplace(anchor) {
+    smallMenu(anchor, `All ${Kept.MAX} boxes are full. Put this page in place of:`, Places.boxes().map((p) => [boxName(p), () => keepHere(anchor, p.id)]));
+  }
+  // A short menu by a button or a box: a heading and a few choices. A tap outside closes it and does nothing else.
+  let openSmall = null;
+  function smallMenu(anchor, heading, items) {
+    openSmall?.();
+    const menu = el("div", { class: "size-menu place-menu", role: "menu", "aria-label": heading || "Choices" }, [
+      heading ? el("div", { class: "pm-head", text: heading }) : null,
+      ...items.map(([label, act, cls]) => el("button", { type: "button", role: "menuitem", class: cls || "", onclick: (e) => { e.stopPropagation(); shut(); act(); } }, [label])),
+    ].filter(Boolean));
+    document.body.append(menu);
+    const r = (anchor && anchor.isConnected ? anchor : document.body).getBoundingClientRect();
+    const w = Math.min(300, window.innerWidth - 16);
+    menu.style.width = w + "px";
+    menu.style.left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8)) + "px";
+    const below = r.bottom + 6, h = menu.offsetHeight;
+    menu.style.top = (below + h < window.innerHeight - 8 ? below : Math.max(8, r.top - h - 6)) + "px";
+    const away = (e) => { if (!menu.contains(e.target)) { shut(); swallowTap(e); } };
+    const key = (e) => { if (e.key === "Escape") { e.stopPropagation(); shut(); try { anchor?.focus({ preventScroll: true }); } catch (_) {} } };
+    function shut() { menu.remove(); document.removeEventListener("pointerdown", away, true); document.removeEventListener("keydown", key, true); if (openSmall === shut) openSmall = null; }
+    setTimeout(() => { if (menu.isConnected) document.addEventListener("pointerdown", away, true); }, 0);
+    document.addEventListener("keydown", key, true);
+    openSmall = shut;
+    menu.querySelector("button")?.focus({ preventScroll: true });
+    return shut;
+  }
+  // Press and hold (or a right click): fn runs, and the tap that would follow the hold opens nothing.
+  function onHold(node, fn) {
+    let timer = 0, x = 0, y = 0, held = false;
+    const stopIt = () => { clearTimeout(timer); timer = 0; };
+    node.addEventListener("pointerdown", (e) => {
+      if (e.button) return;
+      held = false; x = e.clientX; y = e.clientY; stopIt();
+      timer = setTimeout(() => { timer = 0; held = true; fn(); }, 500);
+    });
+    node.addEventListener("pointermove", (e) => { if (timer && Math.hypot(e.clientX - x, e.clientY - y) > 10) stopIt(); });
+    for (const ev of ["pointerup", "pointercancel", "pointerleave"]) node.addEventListener(ev, stopIt);
+    node.addEventListener("click", (e) => { if (held) { held = false; e.preventDefault(); e.stopImmediatePropagation(); } }, true);
+    node.addEventListener("contextmenu", (e) => { e.preventDefault(); if (!held) fn(); });
+  }
+  function boxMenu(cell, p, first) {
+    smallMenu(cell, boxName(p), [
+      ["Rename", () => renameBox(cell, p)],
+      first ? null : ["Move to first", () => Places.save(Kept.moveFirst(Places.all(), p.id))],
+      ["Remove", () => {
+        const before = Places.all();
+        Places.save(Kept.remove(before, p.id));
+        if (activePlace === p.id) setActive(null);
+        toast(`Taken out of your places: ${boxName(p)}`, { action: "Undo", onAction: () => Places.save(Kept.restore(before, Places.all())) });
+      }, "danger"],
+    ].filter(Boolean));
+  }
+  function renameBox(cell, p) {
+    const input = el("input", { type: "text", class: "pb-name", value: p.name || "", placeholder: p.title, maxlength: "60", "aria-label": `A name for ${p.title}`, enterkeyhint: "done" });
+    let done = false;
+    const finish = (save) => { if (done) return; done = true; if (save) Places.save(Kept.rename(Places.all(), p.id, input.value)); else refreshPlaces(); };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); finish(true); } else if (e.key === "Escape") { e.preventDefault(); finish(false); } });
+    input.addEventListener("blur", () => finish(true));
+    cell.replaceChildren(el("div", { class: "place-box renaming" }, [input, el("span", { class: "pb-s", text: p.name ? `${p.title}. Leave it empty for the page's own name.` : "A name of your own for this box" })]));
+    input.focus();
+  }
+  function placeBox(p, { last = false, first = false } = {}) {
+    const sub = [p.name ? p.title : null, p.verse ? `verse ${p.verse}` : p.where].filter(Boolean).join(" · "); // a verse says enough beside the chapter; a talk or a manual names where it is
+    const cell = el("div", { class: "place-cell" + (last ? " is-last" : "") + (!last && p.id === activePlace ? " is-active" : "") });
+    const box = el("button", { type: "button", class: "place-box", "data-place": last ? "last" : p.id, onclick: () => { if (last) { setActive(null); openDoc(p.doc_id, p.pid || null); } else openPlace(p); } }, [
+      last ? el("span", { class: "pb-tag", text: "Where you were" }) : null,
+      el("span", { class: "pb-t", text: boxName(p) }),
+      sub ? el("span", { class: "pb-s", text: sub }) : null,
+    ].filter(Boolean));
+    cell.append(box);
+    if (last) {
+      // Keep the place he was: one tap, without opening it first
+      cell.append(el("button", { type: "button", class: "pb-keep", "aria-label": `Keep ${boxName(p)} in your places`, title: "Keep it in your places", html: ICON_PIN, onclick: (e) => {
+        e.stopPropagation();
+        const before = Places.all();
+        const r = Kept.keep(before, p, {});
+        if (r.full) { smallMenu(e.currentTarget, `All ${Kept.MAX} boxes are full. Put ${boxName(p)} in place of:`, Places.boxes().map((q) => [boxName(q), () => Places.save(Kept.keep(Places.all(), p, { replace: q.id }).list)])); return; }
+        Places.save(r.list);
+        toast(`Kept in your places: ${boxName(r.place)}`, { action: "Undo", onAction: () => Places.save(Kept.restore(before, Places.all())) });
+      } }));
+    } else onHold(box, () => boxMenu(cell, p, first));
+    return cell;
+  }
+  function placesSection() {
+    const last = store.get("lastRead");
+    const boxes = Places.boxes();
+    const deckN = window.Deck?.count ? window.Deck.count() : 0;
+    if (!last && !boxes.length && !deckN) return null;
+    const sec = el("section", { class: "home-sec sec-continue sec-places" }, [el("div", { class: "home-sec-head" }, [
+      el("h2", { text: boxes.length ? "Your places" : "Continue" }),
+      boxes.length ? el("span", { class: "hint", text: "Hold a box to rename, move or remove it" }) : null].filter(Boolean))]);
+    if (last || boxes.length) {
+      const grid = el("div", { class: "place-grid" });
+      // where he was, unless a box of his already holds that page
+      const lastPlace = last && { uri: last.uri || "", doc_id: last.id, title: last.title, where: last.where, pid: last.pid || null, verse: last.verse || null, book: last.book || "" };
+      if (last && !boxes.some((p) => (last.uri ? p.uri === last.uri : p.doc_id === last.id))) grid.append(placeBox(lastPlace, { last: true }));
+      boxes.forEach((p, i) => grid.append(placeBox(p, { first: i === 0 })));
+      if (boxes.length < 2) grid.append(el("div", { class: "place-cell place-empty" }, [el("span", { class: "pb-s", html: `On any page, tap ${ICON_PIN} at the top to keep it here. Up to ${Kept.MAX}.` })]));
+      sec.append(grid);
+    }
+    if (deckN) sec.append(el("button", { type: "button", class: "home-card", onclick: () => switchTab("deck") }, [
+      el("span", { class: "hc-main" }, [el("span", { class: "hc-t", text: `Deck: ${window.Deck.state?.title || "untitled"}` }), el("span", { class: "hc-s", text: `${deckN} ${deckN === 1 ? "passage" : "passages"}${window.Deck.state?.links?.length ? `, ${window.Deck.state.links.length} ${window.Deck.state.links.length === 1 ? "link" : "links"}` : ""}` })]), el("span", { class: "hc-go", text: "Open" })]));
+    return sec;
+  }
+  function refreshPlaces() {
+    const old = $(".sec-places");
+    if (!old) return;
+    const fresh = placesSection();
+    if (fresh) old.replaceWith(fresh); else old.remove();
+  }
+  function refreshKeepButtons() {
+    const kept = keptHere();
+    for (const b of document.querySelectorAll(".keep-btn")) {
+      b.setAttribute("aria-pressed", kept ? "true" : "false");
+      const say = kept ? `Kept in your places. Tap to take it out` : "Keep this page in your places";
+      b.setAttribute("aria-label", say); b.title = say;
+    }
+    for (const n of document.querySelectorAll(".menu-keep .keep-name")) n.textContent = kept ? "Take out of your places" : "Keep in your places";
+  }
+  function keepBtn() {
+    const b = el("button", { type: "button", class: "icon-btn keep-btn bar-extra", "aria-pressed": "false", html: ICON_PIN, onclick: (e) => toggleKeep(e.currentTarget) });
+    setTimeout(refreshKeepButtons, 0);
+    return b;
+  }
+
   // The home screen: where you were, the shelves, the latest conference, a word about Ask.
   async function renderOverview(root, st) {
     // two groups: the shelves and what is yours, then what is new and Ask. Side by side on a wide
     // screen, one after the other on a phone (app.css).
     const body = el("div", { class: "home-col" }), side = el("div", { class: "home-col home-side" });
     root.append(body, side);
-    const last = store.get("lastRead");
-    const deckN = window.Deck?.count ? window.Deck.count() : 0;
-    if (last || deckN) {
-      const sec = el("section", { class: "home-sec sec-continue" }, [el("h2", { text: "Continue" })]);
-      if (last) sec.append(el("button", { type: "button", class: "home-card", onclick: () => openDoc(last.id, last.pid || null) }, [
-        el("span", { class: "hc-main" }, [el("span", { class: "hc-t", text: last.title }), el("span", { class: "hc-s", text: [last.where, last.verse ? `at verse ${last.verse}` : null].filter(Boolean).join(" · ") })]), el("span", { class: "hc-go", text: "›" })]));
-      if (deckN) sec.append(el("button", { type: "button", class: "home-card", onclick: () => switchTab("deck") }, [
-        el("span", { class: "hc-main" }, [el("span", { class: "hc-t", text: `Deck: ${window.Deck.state?.title || "untitled"}` }), el("span", { class: "hc-s", text: `${deckN} ${deckN === 1 ? "passage" : "passages"}${window.Deck.state?.links?.length ? `, ${window.Deck.state.links.length} ${window.Deck.state.links.length === 1 ? "link" : "links"}` : ""}` })]), el("span", { class: "hc-go", text: "Open" })]));
-      body.append(sec);
-    }
+    const places = placesSection();
+    if (places) body.append(places);
     // Come, Follow Me: the lesson for this week, one tap away
     try {
       const wk = count(st, "come-follow-me") ? await api("thisWeek", {}) : null;
@@ -2191,7 +2380,8 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     // on a phone the page replaces the list, so the way back is what a keyboard or VoiceOver user meets first
     if (!wide() && doPush && !replace) { const back = readerPane.querySelector(".trail-back"); if (back) try { back.focus({ preventScroll: true }); } catch (_) {} }
     const verse = currentDoc.collection === "scriptures" && /^p\d+$/.test(state.pid || "") ? Number(state.pid.slice(1)) : null;
-    store.set("lastRead", { id: currentDoc.id, title: currentDoc.title, where: crumbFor(currentDoc), pid: state.pid || null, verse });
+    store.set("lastRead", { id: currentDoc.id, uri: currentDoc.uri, book: bookKey(currentDoc), title: currentDoc.title, where: crumbFor(currentDoc), pid: state.pid || null, verse });
+    followReading(state.pid || null);
   }
   // Continue also remembers the place reached by reading: as the page scrolls, the first verse
   // on screen is written into lastRead (at most once a second). iOS starts a home-screen app
@@ -2200,9 +2390,10 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   function noteReading() {
     readTimer = 0;
     if (!state.ready || !currentDoc || state.docId !== currentDoc.id || readerPane.hidden || document.body.classList.contains("presenting")) return;
+    const pid = topUnit({ preferTarget: true })?.id || null;
+    followReading(pid);
     const last = store.get("lastRead");
     if (!last || last.id !== currentDoc.id) return;
-    const pid = topUnit({ preferTarget: true })?.id || null;
     if (pid === (last.pid || null)) return;
     const verse = currentDoc.collection === "scriptures" && /^p\d+$/.test(pid || "") ? Number(pid.slice(1)) : null;
     store.set("lastRead", { ...last, pid, verse });
@@ -2216,6 +2407,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
       chapNav(doc),
       el("div", { class: "spacer" }),
       ...sizeTools(doc),
+      keepBtn(),
       el("button", { class: "icon-btn bar-extra", "aria-label": "Present", title: "Present on a big screen", onclick: () => startPresenting(), html: ICON_PRESENT }),
       thinkBtn(),
       doc.collection && doc.collection.startsWith("jsp-") ? el("button", { class: "text-btn cite-btn", text: "Cite", title: "Copy a citation for this page", onclick: () => citePapers(doc) }) : null,
@@ -2343,7 +2535,8 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
   async function stepChapter(to, dir = null) {
     if (!to) return;
     const had = dir && document.activeElement?.closest?.(".chap-nav");
-    await openDoc(to.id, null, { replace: true });
+    stepping = true; // a box he reads from follows the chapter turned, into the next book too
+    try { await openDoc(to.id, null, { replace: true }); } finally { stepping = false; }
     // the bar was drawn again: the arrow that was pressed keeps the focus, for the next press
     const again = had ? $(`.reader-bar .chap[data-dir="${dir}"]`, readerPane) : null;
     if (again && !again.disabled) { try { again.focus({ preventScroll: true }); } catch (_) {} }
@@ -4195,6 +4388,7 @@ import { wordSpans, locate, paint, unitText, rangeWords, wrapWords, unwrapPhrase
     const menu = el("div", { class: "size-menu", role: "menu", hidden: true }, [
       el("button", { type: "button", role: "menuitem", onclick: () => resize(-1) }, [el("span", { class: "g", html: glyph(14) }), "Smaller text"]),
       el("button", { type: "button", role: "menuitem", onclick: () => resize(1) }, [el("span", { class: "g", html: glyph(20) }), "Larger text"]),
+      el("button", { type: "button", role: "menuitem", class: "menu-extra menu-keep", onclick: () => { shut(); toggleKeep(btn); } }, [el("span", { class: "g", html: ICON_PIN }), el("span", { class: "keep-name", text: "Keep in your places" })]),
       el("button", { type: "button", role: "menuitem", class: "menu-extra", onclick: () => { shut(); btn.focus(); startPresenting(); } }, [el("span", { class: "g", html: ICON_PRESENT }), "Present"]), // the menu's button is what the stage gives the focus back to
       el("a", { role: "menuitem", class: "menu-extra", href: doc.source_url, target: "_blank", rel: "noopener", onclick: (e) => { shut(); outside(e, doc.source_url); } }, [el("span", { class: "g", html: ICON_OUT }), jsp ? "josephsmithpapers.org" : "churchofjesuschrist.org"]),
       el("button", { type: "button", role: "menuitem", class: "menu-think", onclick: () => { shut(); thinkHere(); } }, [el("span", { class: "g", html: ICON_THINK }), "Think it through"]),

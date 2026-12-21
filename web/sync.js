@@ -10,8 +10,8 @@
 
    and data, opened, is JSON with one list per store: { "marks": [ ...records ] }. A store is
    anything with dump(), merge(records) and onChange(fn) whose records carry an id and an
-   updated time (a removal is a record too: { id, deleted: true, updated }); marks are the
-   only one today, and Sync.register(name, store) takes another.
+   updated time (a removal is a record too: { id, deleted: true, updated }); marks were the
+   first, the places he keeps (app.js, lib/places.js) the second, and Sync.register(name, store) takes another.
 
    A sync pulls the file, opens it, hands each list to its store's merge (newer wins, per
    id), and writes the file back only if this device holds something the file does not.
@@ -303,7 +303,10 @@ if (typeof window !== "undefined" && typeof document !== "undefined") (() => {
     log: (where, err) => { window.GLLog?.note(where, err); },
   });
   let started = false;
-  const joinMarks = () => { if (!sync.stores().includes("marks") && window.Marks) sync.register("marks", window.Marks); };
+  const joinMarks = () => {
+    if (!sync.stores().includes("marks") && window.Marks) sync.register("marks", window.Marks);
+    if (!sync.stores().includes("places") && window.Places) sync.register("places", window.Places); // the boxes he keeps at the top of the library (app.js)
+  };
 
   // Called by app.js once the library is open (and from here, if the library opened first).
   function start() {
