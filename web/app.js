@@ -1774,11 +1774,13 @@ import * as Kept from "./lib/places.js";
     input.focus();
   }
   function placeBox(p, { last = false, first = false } = {}) {
-    const sub = [p.name ? p.title : null, p.verse ? `verse ${p.verse}` : p.where].filter(Boolean).join(" · "); // a verse says enough beside the chapter; a talk or a manual names where it is
+    // small boxes (his ask, 21 Dec): a chapter and its verse read as one reference, Alma 31:5
+    const ref = p.verse && /\d$/.test(p.title || "") ? `${p.title}:${p.verse}` : p.title;
+    const sub = p.name ? ref : p.verse ? "" : p.where;
     const cell = el("div", { class: "place-cell" + (last ? " is-last" : "") + (!last && p.id === activePlace ? " is-active" : "") });
     const box = el("button", { type: "button", class: "place-box", "data-place": last ? "last" : p.id, onclick: () => { if (last) { setActive(null); openDoc(p.doc_id, p.pid || null); } else openPlace(p); } }, [
       last ? el("span", { class: "pb-tag", text: "Where you were" }) : null,
-      el("span", { class: "pb-t", text: boxName(p) }),
+      el("span", { class: "pb-t", text: p.name || ref || "This page" }),
       sub ? el("span", { class: "pb-s", text: sub }) : null,
     ].filter(Boolean));
     cell.append(box);

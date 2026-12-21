@@ -34,12 +34,12 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     await keep();
     await home();
     let b = await boxes();
-    check(b.length === 2 && b[0].t === "Alma 32" && b[1].t === "John 15", `${name}: two boxes, Alma 32 and John 15, and no second box for where he was (${JSON.stringify(b)})`);
-    check(/verse 21/.test(b[0].s), `${name}: the Alma box holds verse 21 (${b[0].s})`);
+    check(b.length === 2 && b[0].t === "Alma 32:21" && b[1].t === "John 15:1", `${name}: two boxes, Alma 32 and John 15, and no second box for where he was (${JSON.stringify(b)})`);
+    check(b[0].t === "Alma 32:21", `${name}: the Alma box holds verse 21 (${b[0].t})`);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     check(wide <= 0, `${name}: nothing wider than the screen (${wide})`);
     const size = await page.evaluate(() => { const r = document.querySelector(".sec-places .place-box").getBoundingClientRect(); return [r.width, r.height]; });
-    check(size[0] >= 120 && size[1] >= 44, `${name}: a box is a real target (${size})`);
+    check(size[0] >= 100 && size[1] >= 44, `${name}: a box is a real target (${size})`);
     await page.screenshot({ path: `${SHOTS}places-${name}-two.png` });
 
     // opened from its box, the box follows the chapter turned; another book leaves it where it was
@@ -49,8 +49,8 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     await open("/scriptures/nt/john/3", "p16");
     await home();
     b = await boxes();
-    check(b.some((x) => x.t === "Alma 33") && !b.some((x) => x.t === "Alma 32"), `${name}: the Alma box moved on to Alma 33 with him (${JSON.stringify(b)})`);
-    check(b.some((x) => x.id === "last" && x.t === "John 3"), `${name}: where he was (John 3) has its own box, not kept (${JSON.stringify(b)})`);
+    check(b.some((x) => /^Alma 33\b/.test(x.t)) && !b.some((x) => /^Alma 32\b/.test(x.t)), `${name}: the Alma box moved on to Alma 33 with him (${JSON.stringify(b)})`);
+    check(b.some((x) => x.id === "last" && x.t === "John 3:16"), `${name}: where he was (John 3) has its own box, not kept (${JSON.stringify(b)})`);
     await page.screenshot({ path: `${SHOTS}places-${name}-moved.png` });
 
     // hold John 15: Remove, then Undo
@@ -62,15 +62,15 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
     await page.screenshot({ path: `${SHOTS}places-${name}-menu.png` });
     await tap(".place-menu button.danger");
     b = await boxes();
-    check(!b.some((x) => x.t === "John 15"), `${name}: Remove takes the box out (${JSON.stringify(b)})`);
+    check(!b.some((x) => /^John 15\b/.test(x.t)), `${name}: Remove takes the box out (${JSON.stringify(b)})`);
     await page.click("#toast button");
     await page.waitForTimeout(300);
     b = await boxes();
-    check(b.some((x) => x.t === "John 15"), `${name}: Undo puts it back (${JSON.stringify(b)})`);
+    check(b.some((x) => /^John 15\b/.test(x.t)), `${name}: Undo puts it back (${JSON.stringify(b)})`);
     // and the pin on where he was keeps it without opening it
     await tap(".sec-places .pb-keep");
     b = await boxes();
-    check(b.length === 3 && b.some((x) => x.t === "John 3" && x.id !== "last"), `${name}: the pin on where he was keeps it (${JSON.stringify(b)})`);
+    check(b.length === 3 && b.some((x) => /^John 3\b/.test(x.t) && x.id !== "last"), `${name}: the pin on where he was keeps it (${JSON.stringify(b)})`);
     await ctx.close();
   }
   return errors;
