@@ -504,6 +504,10 @@ main > .pane { --safe-right: 0px; }
 .match-strip .matchnav { background: none; padding: 0; gap: 4px; }
 .match-strip .matchnav > span:first-child { margin-right: 6px; }
 .reader-bar.tight .pane-switch button { padding: 0 8px; }
+.reader-bar.nokeep .keep-btn { display: none; }
+.reader-bar.nokeep .size-menu .menu-keep { display: flex; }
+.reader-bar.nokeep .size-btns { display: none; } /* the menu Keep went into: Aa takes the two sizes' place */
+.reader-bar.nokeep .size-pop { display: inline-flex; }
 .reader-bar.tighter .bar-extra { display: none; }
 .reader-bar.tighter .size-menu .menu-extra { display: flex; }
 .size-menu .menu-think { display: none; }

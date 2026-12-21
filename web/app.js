@@ -4418,14 +4418,14 @@ import * as Kept from "./lib/places.js";
       wrap,
     ];
   }
-  // How much of the bar folds away: none, the lamp's word, the sizes into Aa, then a tighter
+  // How much of the bar folds away: none, Keep (into the menu, so the lamp keeps its word), the lamp's word, the sizes into Aa, then a tighter
   // switch, then Present and the site into the menu (its button
   // still says Aa, with dots beside it), then the lamp and Cite. After that an iPad and a phone
   // differ (app.css): beside a list the Hebrew or Greek switch goes with the lamp, then the
   // chapter arrows, then Back's label; on a phone Back's label goes first, then the Hebrew or
   // Greek switch, and only at the very last the chapter arrows. Measured with nothing allowed to shrink
   // and the crumb at a readable minimum, so it is the real need and not what flexbox squeezed to fit.
-  const BAR_LEVELS = ["nowords", "compact", "tight", "tighter", "tightest", "nofs", "bare", "noorig", "barest"]; // nofs: on a phone Full screen folds into the menu before Back gives up its name (his choice, 18 Dec)
+  const BAR_LEVELS = ["nokeep", "nowords", "compact", "tight", "tighter", "tightest", "nofs", "bare", "noorig", "barest"]; // nofs: on a phone Full screen folds into the menu before Back gives up its name (his choice, 18 Dec)
   function fitReaderBar(bar) {
     bar.classList.toggle("has-orig", !!bar.querySelector(".orig-btn")); // the menu offers the Hebrew or Greek only where the bar has the switch to fold
     if (!bar.querySelector(".size-pop")) return;
