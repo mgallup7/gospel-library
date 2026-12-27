@@ -208,6 +208,7 @@ jobs:
             grep -q "GL-NATIVE-CHECK" "$log" && break
             echo "attempt $try: nothing from the app yet"
           done
+          for i in $(seq 1 5); do grep -q "GL-SIDE" "$log" && break; sleep 2; done # the native answer comes a moment later
           xcrun simctl terminate "$duo" io.github.mgallup7.library || true
           set +x
           line="$(grep -o 'GL-NATIVE-CHECK.*' "$log" | head -1 || true)"
@@ -219,6 +220,11 @@ jobs:
           echo "page width $w, screen width $sw"
           [ -n "$w" ] && [ -n "$sw" ] || { echo "The check did not report the page and screen widths."; exit 1; }
           [ "$w" -ne 375 ] || { echo "The page is 375 points wide: the app is in the iPhone Duo's compatibility box, not filling the screen."; exit 1; }
+          # Apple's column: on the front screen the page must find the system's column on the right
+          # and stand its toolbar and tabs in it (app.js Side)
+          echo "---- the column ----"
+          grep -o 'GL-SIDE.*' "$log" | head -1 || echo "(no answer from the native side about the status bar: the page uses its own guess for the clock's height)"
+          echo "$line" | grep -Eq 'side[\"]*:[\"]*right' || { echo "The page did not find the Duo's column on the right of the front screen."; exit 1; }
       # More than one window (iPad): a debug build's page asks the Windows plugin through the bridge
       # and logs GL-WINDOWS-CHECK. Started with -GLWindowsOpenTest the first window opens a second
       # one (GL-WINDOWS-SCENES 2) and the second reports what the two web views share. Then the app

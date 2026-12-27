@@ -26,6 +26,55 @@ import * as Kept from "./lib/places.js";
   };
   // two panes from an iPad in portrait up; a phone on its side is wide enough but far too short, so it keeps the phone's layout (app.css agrees)
   const wide = () => window.matchMedia("(min-width: 760px) and (min-height: 500px)").matches;
+  // The iPhone Duo's column (Apple, "Designing for iPhone Duo", Vertical controls): on the front
+  // screen, and on the open screen on its side, the toolbar and the tab bar stand in one column
+  // down the trailing edge, under the clock and the camera, Back at its top and the tabs at its
+  // foot. The page draws its own bars, so it does this itself. The sign is the safe area: a side
+  // inset on one edge only, and none at the top, is the system's column (an iPhone on its side
+  // has both sides inset; the open screen upright has its clock along the top and keeps the usual
+  // bars). The native shell says where the clock and camera end (Windows.side); else a guess.
+  const Side = {
+    on: false, edge: null, timer: null,
+    insets() {
+      const probe = el("div", { style: "position:fixed;visibility:hidden;pointer-events:none;padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)" });
+      document.body.append(probe);
+      const cs = getComputedStyle(probe), px = (k) => parseFloat(cs[k]) || 0;
+      const v = { top: px("paddingTop"), right: px("paddingRight"), bottom: px("paddingBottom"), left: px("paddingLeft") };
+      probe.remove();
+      return v;
+    },
+    apply() {
+      const i = this.insets();
+      const edge = i.top < 2 && i.right >= 44 && i.left < 2 ? "right" : i.top < 2 && i.left >= 44 && i.right < 2 ? "left" : null;
+      const was = this.on, wasEdge = this.edge;
+      this.on = !!edge; this.edge = edge;
+      document.body.classList.toggle("side", this.on);
+      document.body.classList.toggle("side-l", edge === "left");
+      if (this.on) document.documentElement.style.setProperty("--col-w", Math.round(edge === "left" ? i.left : i.right) + "px");
+      if (was !== this.on || wasEdge !== edge) { this.native(); try { fitReaderBars(); placeMatchNav(); } catch (_) {} }
+      return this.on;
+    },
+    native() {
+      try {
+        if (!window.Capacitor?.isPluginAvailable?.("Windows")) return;
+        window.Capacitor.nativePromise("Windows", "side", {}).then((r) => {
+          // the clock and the camera: where the column's own buttons may begin
+          const top = Number(r?.top);
+          if (Number.isFinite(top) && top > 0) document.documentElement.style.setProperty("--side-top", Math.round(top + 8) + "px");
+          else document.documentElement.style.removeProperty("--side-top");
+          this.told = r || null;
+          console.log("GL-SIDE " + JSON.stringify({ edge: this.edge || "none", ...(r || {}) })); // for the build's check (native.yml)
+        }).catch(() => {});
+      } catch (_) {}
+    },
+    told: null,
+    start() {
+      this.apply();
+      const again = () => { clearTimeout(this.timer); this.timer = setTimeout(() => { this.apply(); if (this.on) this.native(); }, 60); };
+      window.addEventListener("resize", again);
+      window.addEventListener("orientationchange", again);
+    },
+  };
   const monthName = (m) => (m === 4 ? "April" : m === 10 ? "October" : "");
   const BASE = new URL(".", document.baseURI);
   // Where the library, and the search model, are fetched from. On the website that is the site
@@ -915,7 +964,7 @@ import * as Kept from "./lib/places.js";
       return { vw: Math.round(innerWidth), vh: Math.round(innerHeight), sw: screen.width, sh: screen.height, dpr: devicePixelRatio, safe };
     };
     // inside the apps (native/): one line for a build to read, saying whether this web view can keep the library
-    if (NATIVE) { try { console.log("GL-NATIVE-CHECK " + JSON.stringify({ storage: status.mode, build: window.GL_BUILD || null, home: window.GL_HOME, modelInApp: !!window.GL_MODEL_LOCAL, fullRail: !!document.querySelector("#tabs .fs-rail"), splitRail: !!document.querySelector("#tabs .bs-rail"), ready: document.readyState, ...viewSize() })); } catch (_) {} }
+    if (NATIVE) { try { console.log("GL-NATIVE-CHECK " + JSON.stringify({ storage: status.mode, build: window.GL_BUILD || null, home: window.GL_HOME, modelInApp: !!window.GL_MODEL_LOCAL, fullRail: !!document.querySelector("#tabs .fs-rail"), splitRail: !!document.querySelector("#tabs .bs-rail"), ready: document.readyState, ...viewSize(), side: Side.edge || "none" })); } catch (_) {} }
     if (status.mode !== "opfs") {
       note.textContent = NATIVE ? "This device cannot keep the library between launches, so it downloads each time the app opens."
         : "This browser cannot keep the library between visits, so it downloads each time you open the app. Adding it to the home screen fixes that on iPhone and iPad.";
@@ -4211,7 +4260,9 @@ import * as Kept from "./lib/places.js";
     for (const t of [60, 150, 300, 500, 800, 1100, 1400, ms - 20]) if (t < ms) setTimeout(set, t);
     try { document.fonts?.ready?.then(set); } catch (_) {}
     try { const body = $(".doc", readerPane); if (body && window.ResizeObserver) { ro = new ResizeObserver(set); ro.observe(body); } } catch (_) {}
-    setTimeout(() => { if (mine === placing) placingUntil = 0; done(); }, ms);
+    // the place it settled on is the place to keep through a turn or an unfolding (notePlace takes
+    // nothing while a place is being set, and he may unfold before he has scrolled at all)
+    setTimeout(() => { if (mine === placing) { placingUntil = 0; try { lastPlace = takePlace(); } catch (_) {} } done(); }, ms);
   }
   // Where the reader's scroller should be for an element to sit a little under the bar, about a
   // quarter of the way down what shows: the same height every time, clear of a pop-up below.
@@ -4349,7 +4400,7 @@ import * as Kept from "./lib/places.js";
     const bar = $(".reader-bar", readerPane), nav = $(".matchnav", readerPane);
     let strip = $(".match-strip", readerPane);
     if (!bar || !nav) { strip?.remove(); return; }
-    if (bar.offsetParent === null) return; // the page is behind the board: nothing can be measured, and nothing moves
+    if (!bar.getClientRects().length) return; // the page is behind the board: nothing can be measured, and nothing moves
     // the strip takes a row of the page as it comes and gives it back as it goes: the words being
     // read stay where they are on the screen (most browsers see to that themselves; Safari does not)
     const anchored = !!window.CSS?.supports?.("overflow-anchor", "auto");
@@ -4359,9 +4410,9 @@ import * as Kept from "./lib/places.js";
       if (!strip) { strip = el("div", { class: "match-strip" }); bar.after(strip); }
       if (nav.parentElement !== strip) strip.append(nav);
       if (fresh) nudge(strip.offsetHeight);
-      strip.style.top = (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight + "px"; // it holds its place under the bar as the page scrolls
+      strip.style.top = Side.on ? "0px" : (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight + "px"; // it holds its place under the bar as the page scrolls (in the column there is no bar above it)
     };
-    if (wide()) {
+    if (wide() && !Side.on) {
       if (nav.parentElement !== bar) $(".spacer", bar)?.before(nav);
       fitReaderBar(bar);
       if (bar.classList.contains("tight")) { toStrip(); fitReaderBar(bar); } else if (strip) { const h = strip.offsetHeight; strip.remove(); strip = null; nudge(-h); }
@@ -4429,10 +4480,19 @@ import * as Kept from "./lib/places.js";
   // and the crumb at a readable minimum, so it is the real need and not what flexbox squeezed to fit.
   const BAR_LEVELS = ["nokeep", "nowords", "compact", "tight", "tighter", "tightest", "nofs", "bare", "noorig", "barest"]; // nofs: on a phone Full screen folds into the menu before Back gives up its name (his choice, 18 Dec)
   function fitReaderBar(bar) {
+    sideTitle(bar);
     bar.classList.toggle("has-orig", !!bar.querySelector(".orig-btn")); // the menu offers the Hebrew or Greek only where the bar has the switch to fold
     if (!bar.querySelector(".size-pop")) return;
     bar.classList.toggle("has-windows", Windows.multiple); // the iPad app: Aa is always a menu, since "Open in a new window" lives in it
     bar.classList.remove(...BAR_LEVELS);
+    if (Side.on && bar.matches("#reader > .reader-bar, #panel > .reader-bar")) {
+      if (!bar.getClientRects().length) return; // (a fixed bar has no offsetParent even when shown)
+      // the column: a set order, not measured across. What does not fit down it goes into the
+      // overflow menu from the bottom up (the lamp first), so Back and the menu always stay.
+      bar.classList.remove("col-tight");
+      if (bar.scrollHeight > bar.clientHeight + 1) bar.classList.add("col-tight");
+      return;
+    }
     if (bar.offsetParent === null) return;
     for (const level of BAR_LEVELS) {
       bar.classList.add("measuring");
@@ -4440,6 +4500,21 @@ import * as Kept from "./lib/places.js";
       bar.classList.remove("measuring");
       if (!over) return;
       bar.classList.add(level);
+    }
+  }
+  // In the column the page's name cannot stand (words stay in a horizontal bar): it becomes one
+  // line over the page, still the button to the book's contents, and goes back into the bar when
+  // the column goes (the Duo opened upright, an iPad).
+  function sideTitle(bar) {
+    const inCol = Side.on && bar.matches("#reader > .reader-bar, #panel > .reader-bar");
+    let line = bar.nextElementSibling?.classList.contains("side-title") ? bar.nextElementSibling : null;
+    const crumb = bar.querySelector(":scope > .crumb") || line?.querySelector(".crumb");
+    if (inCol) {
+      if (!line) { line = el("div", { class: "side-title" }); bar.after(line); }
+      if (crumb && crumb.parentElement !== line) line.append(crumb);
+    } else if (line) {
+      if (crumb) (bar.querySelector(":scope > .trail-back") || bar.firstChild)?.after(crumb);
+      line.remove();
     }
   }
   // Does a bar's row run past its own padding? Measured where its last piece ends: scrollWidth
@@ -5598,6 +5673,8 @@ import * as Kept from "./lib/places.js";
     nativeShare,
     newWindow: (hash) => Windows.open(hash),
     get windows() { return Windows.multiple; },
+    get placing() { return Date.now() < placingUntil; }, // touch.js: the app's own scroll to a verse is not reading
+    get side() { return Side.on; },
     engineRole: () => role, // holder | asker | undecided: which window has the library open (tests read it)
     ask: askQuestion,
     releasePlace, // beside.js: it places the page itself (Swap, keeping the reader's verse)
@@ -5626,6 +5703,7 @@ import * as Kept from "./lib/places.js";
       await new Promise((done) => { const t = setTimeout(done, 800); window.addEventListener("popstate", () => { clearTimeout(t); done(); }, { once: true }); history.back(); });
       if (history.state?.overlay) history.replaceState({ ...history.state, overlay: null }, "", location.href);
     }
+    Side.start();
     await Windows.start();
     readUrl();
     if (!history.state || !Number.isInteger(history.state.n)) history.replaceState({ n: 0, label: null, prev: null }, "", location.href);

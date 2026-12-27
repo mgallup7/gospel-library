@@ -51,7 +51,7 @@ Gospel Library, Logos), not a good web page. Design and workflow lead.
     `markdown.js` (renders answers and checks every quotation against the passages).
 - `native/`: Capacitor 8. `native/ios/App/App/SceneDelegate.swift` holds
   `LibraryViewController` (a `CAPBridgeViewController`) and a `WindowsPlugin` with methods
-  `open`, `current`, `remember`, `awake`, `chrome`. `native/android/` is the Android shell.
+  `open`, `current`, `remember`, `awake`, `chrome`, `side` (the Duo column, section 4). `native/android/` is the Android shell.
 - `.github/workflows/`:
   - `sync.yml`: nightly, and by hand. Fetches, bundles and publishes the Pages site.
   - `native.yml`: on any push to `main` touching `web/**` or `native/**`. Builds Android
@@ -146,11 +146,21 @@ older SDK runs on the iPhone Duo in a compatibility box (an iPhone mini's 375-po
 letterboxed), and Apple requires the 27 SDK from April 2027.
 
 The iPhone Duo (foldable, Oct 2026): front screen 466 x 678 points, open screen about
-626 x 890 (both 3x). The system keeps a strip down the right edge of either screen for the
-clock, camera and Dock (84 points; `safe-area-inset-right`, top inset 0). `main` is padded by
-`--safe-right` and resets it to 0 inside the panes; bars outside `main` pad themselves. Open
-upright it gets the phone layout (under 760 wide), on its side the iPad's. The simulator
-cannot be unfolded from the command line, so only the front screen is checked in CI.
+626 x 890 (both 3x). Apple's "Designing for iPhone Duo" (Vertical controls): on the front screen
+and on the open screen on its side, the toolbar and the tab bar stand in one column on the
+trailing edge, under the Dynamic Island and status bar (84 points; `safe-area-inset-right`, top
+inset 0): Back first, then actions, then the overflow menu, the tabs at the foot. The open screen
+upright keeps horizontal bars. The owner asked for this exactly (27 Dec 2026). `Side` in `app.js`
+sets `body.side` when one side inset is 44 or more, the other under 2 and the top under 2 (an
+iPhone on its side has both sides; upright Duo has a top inset), `--col-w`, and `--side-top` from
+the native `Windows.side` (the status bar's frame; a 120 px guess until it answers). In that mode
+the reader bar is `position: fixed` in the column (`fitReaderBar` sets `col-tight` instead of the
+width levels; `sideTitle` moves the crumb to a `.side-title` line over the page), `#tabs` stand at
+the column's foot, the Aa menu becomes the ellipsis overflow and opens beside the column, sheets
+and toasts stop at `--col-w`, and the bar never steps aside (touch.js). `main` is padded by
+`--safe-right` and resets it to 0 inside the panes. The simulator cannot be unfolded from the
+command line, so only the front screen is checked in CI (native.yml fails if the page does not
+report `side: right` there; it prints the `GL-SIDE` line with the status bar frame).
 
 ## 5. Testing, and why passing is not enough
 
@@ -194,9 +204,13 @@ Layers:
   `reload-place`, `hymns` (the pad never shows), the same on `main`); compare against a `main` run before blaming a
   change.
 - iPhone Duo: `native.yml` starts the app on the Duo simulator too and fails if the page is
-  375 points wide (the compatibility box); the check line carries `vw`, `vh`, `sw`, `sh`,
-  `dpr` and `safe` [top, right, bottom, left]. The `duo` spec (in the suite) sets those insets
-  through the `--safe-*` variables and fails if any word or control sits under the strip.
+  375 points wide (the compatibility box) or does not take the column (`side`); the check line
+  carries `vw`, `vh`, `sw`, `sh`, `dpr`, `safe` [top, right, bottom, left] and `side`. The `duo`
+  spec (in the suite) sets those insets through the `--safe-*` variables before the app starts
+  (a style planted on `document.documentElement` in an init script: the app reads the safe area
+  as it boots), and checks the column (Back and four tabs inside it, in order, 44 pt, below
+  `--side-top`; the menu opens on screen), that nothing else sits in it, that upright takes no
+  column, and that folding keeps the verse in view.
 - iOS simulator: `native.yml` reads a `GL-NATIVE-CHECK {...}` line the app logs at start
   and fails the build if `fullRail` is not true. Extend that line for native-only checks.
   The three simulator steps run under `.github/scripts/bounded.sh` (25, 30, 25 minutes; the
@@ -317,7 +331,16 @@ code before fixing, fixes what is broken, and brings navigation changes to him a
 
 ## 9. State on 10 December 2026
 
-Shipped: web v93 (21 Dec 2026): Your places. Up to ten small boxes at the top of the library,
+Shipped: web v94 (27 Dec 2026): the iPhone Duo's side column, as Apple designs it (his ask,
+"follow it exactly from apple"), after a five-lens panel (design, interaction, workflow,
+platform, QA, held to Apple's Duo HIG). Also from the panel: the place kept when unfolding right
+after a jump (`holdPlace` takes the place as it ends), the reader bar no longer stepping aside on
+the app's own scroll to a verse (`GL.placing` in touch.js), Filters and the toast kept out of the
+strip, a bare Back and the footnote arrows 44 pt. Not built, his choice if he wants it: list and
+page side by side on the open screen upright (Mail does this); Close and Open of the footnote
+pop-up in the column; even column counts for Your places on the open screen.
+
+Before that: web v93 (21 Dec 2026): Your places. Up to ten small boxes at the top of the library,
 each a page he kept with the bookmark in the reader bar, beside the automatic "where you were"
 (two boxes wide). A box reads as one reference (Alma 31:5), three across on a phone and the Duo.
 A box opened follows him through that book (his choice); hold a box to rename, move or remove.

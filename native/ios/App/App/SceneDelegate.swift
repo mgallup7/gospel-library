@@ -337,7 +337,8 @@ class WindowsPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "current", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "remember", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "awake", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "chrome", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "chrome", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "side", returnType: CAPPluginReturnPromise)
     ]
 
     /// The windows that have asked for the screen to stay on (a hymn is open in them). The idle
@@ -441,6 +442,32 @@ class WindowsPlugin: CAPInstancePlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             self.library?.chromeHidden = hidden
             call.resolve(["hidden": hidden])
+        }
+    }
+
+    /// The iPhone Duo's column (app.js Side): where the status bar and the camera end, in the web
+    /// view's points, so the page's own buttons in the column start below them. The status bar's
+    /// frame comes from the window scene; on the Duo's front screen it stands upright in the column.
+    /// Also the safe area as the view sees it, for the build's check.
+    @objc func side(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let view = self.library?.viewIfLoaded, let window = view.window else {
+                call.resolve(["top": 0])
+                return
+            }
+            let insets = view.safeAreaInsets
+            var result: [String: Any] = [
+                "safe": [insets.top, insets.right, insets.bottom, insets.left]
+            ]
+            if let bar = window.windowScene?.statusBarManager?.statusBarFrame, !bar.isEmpty {
+                let mine = view.convert(bar, from: window)
+                result["bar"] = [mine.minX, mine.minY, mine.width, mine.height]
+                // upright (taller than wide) it is the column's head; lying along the top it is not
+                result["top"] = mine.height > mine.width ? mine.maxY : 0
+            } else {
+                result["top"] = 0
+            }
+            call.resolve(result)
         }
     }
 

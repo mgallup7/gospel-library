@@ -106,6 +106,7 @@
     if (!on() || !phone() || !document.body.classList.contains("reading")) { setAway(false); return; }
     if (parseFloat(document.documentElement.style.getPropertyValue("--head-h")) > 0) { setAway(false); return; } // Search keeps its box above the page: the bar stays under it
     if (y < 80 || Math.abs(d) > 300) { setAway(false); return; }
+    if (GL.placing || GL.side) { setAway(false); return; } // the app setting a verse in place is not reading down; the Duo's column takes no height
     if (document.querySelector("#reader .reader-bar [aria-expanded='true'], #reader.phrasing, #reader .doc .sel")) { setAway(false); return; }
     if (d > 8) setAway(true);
     else if (d < -8) setAway(false);
