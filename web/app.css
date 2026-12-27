@@ -2075,7 +2075,7 @@ body.side { --tabs-h: 0px; --rail-w: 0px; padding-left: 0; padding-bottom: 0; --
 body.side.side-l main { padding-right: 0; padding-left: var(--safe-left); }
 body.side.side-l main > .pane { --safe-left: 0px; }
 /* the column's ground, under the clock to the foot of the screen */
-body.side:not(.fs):not(.first-run)::before { content: ""; position: fixed; z-index: 4; top: 0; bottom: 0; right: 0; width: var(--col-w); background: var(--chrome); border-left: 1px solid var(--rule); pointer-events: none; }
+body.side:not(.fs):not(.first-run)::before { content: ""; position: fixed; z-index: 21; top: 0; bottom: 0; right: 0; width: var(--col-w); background: var(--chrome); border-left: 1px solid var(--rule); pointer-events: none; }
 body.side.side-l:not(.fs):not(.first-run)::before { right: auto; left: 0; border-left: 0; border-right: 1px solid var(--rule); }
 /* the tabs: at the foot, one over another */
 body.side .tabs {
@@ -2092,7 +2092,7 @@ body.side .tabs-gap, body.side .tab-gear { display: none !important; } /* Settin
 body.side .fs-rail, body.side .bs-rail { display: none !important; } /* Split and Full screen: in the menu there */
 /* the page's bar becomes the column's toolbar, from under the clock down to the tabs */
 body.side:not(.fs) #reader > .reader-bar, body.side:not(.fs) #panel > .reader-bar {
-  position: fixed !important; z-index: 6; top: var(--side-top) !important; bottom: var(--col-tabs); right: 0; left: auto; width: var(--col-w);
+  position: fixed !important; z-index: 22; top: var(--side-top) !important; bottom: var(--col-tabs); right: 0; left: auto; width: var(--col-w);
   transform: none !important; transition: none !important;
   flex-direction: column; align-items: center; justify-content: flex-start; gap: 4px;
   padding: 0 !important; border: 0; background: transparent; overflow: hidden;
