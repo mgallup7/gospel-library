@@ -2159,3 +2159,12 @@ body.side .reader-bar .chap-nav { margin-bottom: 10px; }
 .toast.has-action { max-width: calc(100vw - 32px - var(--safe-left) - var(--safe-right)); }
 /* Back reads as the way out, not as one more arrow beside the chapters' */
 body.side .reader-bar .trail-back { width: 44px; border-radius: 22px; background: color-mix(in srgb, var(--accent) 12%, transparent); }
+/* the column keeps its order when there is nothing to go back to (Back's place stays, empty), and
+   the overflow menu is its last item, after the lamp */
+body.side .reader-bar .trail-back.none { display: flex !important; visibility: hidden; width: 44px; height: 44px; margin-bottom: 10px; }
+body.side .reader-bar .think-btn { order: 1; }
+body.side .reader-bar .size-pop { order: 2; }
+body.side .side-title { display: flex; align-items: center; gap: 8px; }
+body.side .side-title .crumb { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.side .side-title .pane-switch-slot { margin-left: auto; display: inline-flex; }
+body.side .side-title .pane-switch-slot:empty { display: none; }

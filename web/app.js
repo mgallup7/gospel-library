@@ -1860,7 +1860,7 @@ import * as Kept from "./lib/places.js";
       const lastPlace = last && { uri: last.uri || "", doc_id: last.id, title: last.title, where: last.where, pid: last.pid || null, verse: last.verse || null, book: last.book || "" };
       if (last && !boxes.some((p) => (last.uri ? p.uri === last.uri : p.doc_id === last.id))) grid.append(placeBox(lastPlace, { last: true }));
       boxes.forEach((p, i) => grid.append(placeBox(p, { first: i === 0 })));
-      if (boxes.length < 2) grid.append(el("div", { class: "place-cell place-empty" }, [el("span", { class: "pb-s", html: `On any page, tap ${ICON_PIN} at the top to keep it here. Up to ${Kept.MAX}.` })]));
+      if (boxes.length < 2) grid.append(el("div", { class: "place-cell place-empty" }, [el("span", { class: "pb-s", html: Side.on ? `On any page, Keep is in its ••• menu. Up to ${Kept.MAX}.` : `On any page, tap ${ICON_PIN} at the top to keep it here. Up to ${Kept.MAX}.` })]));
       sec.append(grid);
     }
     if (deckN) sec.append(el("button", { type: "button", class: "home-card", onclick: () => switchTab("deck") }, [
@@ -4410,7 +4410,7 @@ import * as Kept from "./lib/places.js";
       if (!strip) { strip = el("div", { class: "match-strip" }); bar.after(strip); }
       if (nav.parentElement !== strip) strip.append(nav);
       if (fresh) nudge(strip.offsetHeight);
-      strip.style.top = Side.on ? "0px" : (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight + "px"; // it holds its place under the bar as the page scrolls (in the column there is no bar above it)
+      strip.style.top = Side.on ? (document.documentElement.style.getPropertyValue("--head-h") || "0px") : (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight + "px"; // it holds its place under the bar as the page scrolls (in the column there is no bar above it)
     };
     if (wide() && !Side.on) {
       if (nav.parentElement !== bar) $(".spacer", bar)?.before(nav);
@@ -4505,15 +4505,19 @@ import * as Kept from "./lib/places.js";
   // In the column the page's name cannot stand (words stay in a horizontal bar): it becomes one
   // line over the page, still the button to the book's contents, and goes back into the bar when
   // the column goes (the Duo opened upright, an iPad).
+  // The Page | Deck switch is words too: it rides on the same line, at its end.
   function sideTitle(bar) {
-    const inCol = Side.on && bar.matches("#reader > .reader-bar, #panel > .reader-bar");
+    const inCol = Side.on && bar.matches("#reader > .reader-bar, #panel > .reader-bar") && getComputedStyle(bar).display !== "none";
     let line = bar.nextElementSibling?.classList.contains("side-title") ? bar.nextElementSibling : null;
     const crumb = bar.querySelector(":scope > .crumb") || line?.querySelector(".crumb");
+    const slot = bar.querySelector(":scope > .pane-switch-slot") || line?.querySelector(".pane-switch-slot");
     if (inCol) {
       if (!line) { line = el("div", { class: "side-title" }); bar.after(line); }
-      if (crumb && crumb.parentElement !== line) line.append(crumb);
+      if (crumb && crumb.parentElement !== line) line.prepend(crumb);
+      if (slot && slot.parentElement !== line) line.append(slot);
     } else if (line) {
       if (crumb) (bar.querySelector(":scope > .trail-back") || bar.firstChild)?.after(crumb);
+      if (slot) (bar.querySelector(":scope > .fs-btn") ? bar.querySelector(":scope > .fs-btn").before(slot) : bar.append(slot));
       line.remove();
     }
   }

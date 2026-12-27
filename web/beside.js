@@ -1005,7 +1005,7 @@ import { wordSpans, locate, paint, unitText, wrapWords, unwrapPhrases } from "./
     if (before && before.parentNode === rb) before.before(wrap); else rb.append(wrap);
     // the row in the Aa menu, for a bar with no room left at all
     const menuEl = rb.querySelector(".size-menu");
-    if (menuEl) menuEl.prepend(el("button", { type: "button", role: "menuitem", class: "menu-split", onclick: () => { menuEl.hidden = true; rb.querySelector(".size-pop-btn")?.setAttribute("aria-expanded", "false"); toggleSplit(); } }, [el("span", { class: "g", html: I.split }), el("span", { class: "bs-mw", text: up() ? "Close the second page" : "Split: two pages side by side" })]));
+    if (menuEl) menuEl.prepend(el("button", { type: "button", role: "menuitem", class: "menu-split", onclick: () => { const mb = rb.querySelector(".size-pop-btn"); if (!menuEl.hidden && mb) mb.click(); else menuEl.hidden = true; toggleSplit(); } }, [el("span", { class: "g", html: I.split }), el("span", { class: "bs-mw", text: up() ? "Close the second page" : "Split: two pages side by side" })]));
     if (fitWatch) fitWatch.observe(rb, { attributes: true, attributeFilter: ["class"] });
     requestAnimationFrame(() => { fitSplit(rb); coach(wrap); });
   }
