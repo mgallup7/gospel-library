@@ -73,6 +73,16 @@ import * as Kept from "./lib/places.js";
       const again = () => { clearTimeout(this.timer); this.timer = setTimeout(() => { this.apply(); if (this.on) this.native(); }, 60); };
       window.addEventListener("resize", again);
       window.addEventListener("orientationchange", again);
+      // The app's web view learns its safe area a moment after the page starts, and no resize
+      // event says so (the Duo simulator, 27 Dec 2026: side "none" with safe [0,84,34,0]). So a
+      // probe padded by the safe area stays on the page and its size is watched, with a few
+      // timed looks as well for a web view without ResizeObserver.
+      try {
+        const probe = el("div", { "aria-hidden": "true", style: "position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;padding:var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left)" });
+        document.body.append(probe);
+        if (window.ResizeObserver) new ResizeObserver(again).observe(probe, { box: "border-box" });
+      } catch (_) {}
+      [250, 800, 2000, 5000].forEach((t) => setTimeout(again, t));
     },
   };
   const monthName = (m) => (m === 4 ? "April" : m === 10 ? "October" : "");
@@ -964,7 +974,7 @@ import * as Kept from "./lib/places.js";
       return { vw: Math.round(innerWidth), vh: Math.round(innerHeight), sw: screen.width, sh: screen.height, dpr: devicePixelRatio, safe };
     };
     // inside the apps (native/): one line for a build to read, saying whether this web view can keep the library
-    if (NATIVE) { try { console.log("GL-NATIVE-CHECK " + JSON.stringify({ storage: status.mode, build: window.GL_BUILD || null, home: window.GL_HOME, modelInApp: !!window.GL_MODEL_LOCAL, fullRail: !!document.querySelector("#tabs .fs-rail"), splitRail: !!document.querySelector("#tabs .bs-rail"), ready: document.readyState, ...viewSize(), side: Side.edge || "none" })); } catch (_) {} }
+    if (NATIVE) { try { Side.apply(); console.log("GL-NATIVE-CHECK " + JSON.stringify({ storage: status.mode, build: window.GL_BUILD || null, home: window.GL_HOME, modelInApp: !!window.GL_MODEL_LOCAL, fullRail: !!document.querySelector("#tabs .fs-rail"), splitRail: !!document.querySelector("#tabs .bs-rail"), ready: document.readyState, ...viewSize(), side: Side.edge || "none" })); } catch (_) {} }
     if (status.mode !== "opfs") {
       note.textContent = NATIVE ? "This device cannot keep the library between launches, so it downloads each time the app opens."
         : "This browser cannot keep the library between visits, so it downloads each time you open the app. Adding it to the home screen fixes that on iPhone and iPad.";
