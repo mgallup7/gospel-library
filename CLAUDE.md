@@ -153,7 +153,7 @@ inset 0): Back first, then actions, then the overflow menu, the tabs at the foot
 upright keeps horizontal bars. The owner asked for this exactly (27 Dec 2026). `Side` in `app.js`
 sets `body.side` when one side inset is 44 or more, the other under 2 and the top under 2 (an
 iPhone on its side has both sides; upright Duo has a top inset), `--col-w`, and `--side-top` from
-the native `Windows.side` (the status bar's frame; a 120 px guess until it answers). In that mode
+the native `Windows.side` (the status bar's frame; a 120 px guess until it answers; on the Duo simulator iOS reports a 2-point bar, so the guess stands there; the safe area also arrives after start, so `Side` watches a probe with a ResizeObserver). In that mode
 the reader bar is `position: fixed` in the column (`fitReaderBar` sets `col-tight` instead of the
 width levels; `sideTitle` moves the crumb to a `.side-title` line over the page), `#tabs` stand at
 the column's foot, the Aa menu becomes the ellipsis overflow and opens beside the column, sheets
@@ -331,7 +331,7 @@ code before fixing, fixes what is broken, and brings navigation changes to him a
 
 ## 9. State on 10 December 2026
 
-Shipped: web v94 (27 Dec 2026): the iPhone Duo's side column, as Apple designs it (his ask,
+Shipped: web v94, TestFlight build 167 (27 Dec 2026): the iPhone Duo's side column, as Apple designs it (his ask,
 "follow it exactly from apple"), after a five-lens panel (design, interaction, workflow,
 platform, QA, held to Apple's Duo HIG). Also from the panel: the place kept when unfolding right
 after a jump (`holdPlace` takes the place as it ends), the reader bar no longer stepping aside on
