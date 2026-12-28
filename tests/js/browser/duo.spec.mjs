@@ -7,9 +7,12 @@
 // screen. Folding keeps the verse he came to. The insets are set the way env() would give them,
 // through the app's own --safe-* variables. Only class names and numbers are printed, never page text.
 const SIZES = [
-  { name: "front screen", width: 466, height: 678, safe: [0, 84, 34, 0], column: true },
-  { name: "open, upright", width: 626, height: 890, safe: [44, 0, 20, 0], column: false },
-  { name: "open, on its side", width: 890, height: 626, safe: [0, 84, 20, 0], column: true },
+  // clock: where the system's camera, island and clock end at the column's head, measured on his
+  // Duo (28 Dec 2026, his screenshots at 3x): 151 pt on the front screen, 98 on the open screen on
+  // its side (951 x 669 pt there). The column is checked against these, not against its own number.
+  { name: "front screen", width: 466, height: 678, safe: [0, 84, 34, 0], column: true, clock: 151 },
+  { name: "open, upright", width: 669, height: 951, safe: [44, 0, 20, 0], column: false },
+  { name: "open, on its side", width: 951, height: 669, safe: [0, 84, 20, 0], column: true, clock: 98 },
 ];
 const CSS = ([t, r, b, l]) => `:root { --safe-top: ${t}px !important; --safe-right: ${r}px !important; --safe-bottom: ${b}px !important; --safe-left: ${l}px !important; }`;
 // in place before the app's first line runs (it reads the safe area as it starts)
@@ -41,9 +44,9 @@ function under(stripW) {
 }
 
 // where the column's pieces are: Back and the tabs inside it, in order, 44 points or more, below the clock
-function column(stripW) {
+function column([stripW, clock]) {
   const left = innerWidth - stripW - 1;
-  const sideTop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--side-top")) || 0;
+  const sideTop = clock; // the system's own head of the column (above), not the app's --side-top
   const box = (e) => { if (!e) return null; const r = e.getBoundingClientRect(); return r.width ? { x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), b: Math.round(r.bottom) } : null; };
   const tabs = [...document.querySelectorAll("#tabs .tab:not(.tab-gear)")].map(box).filter(Boolean);
   const back = box(document.querySelector("#reader > .reader-bar .trail-back:not([hidden])"));
@@ -58,11 +61,15 @@ function column(stripW) {
   const barEl = [...document.querySelectorAll("#reader > .reader-bar, #panel > .reader-bar")].find((e) => e.getClientRects().length && getComputedStyle(e).position === "fixed");
   const above = barEl ? box(barEl).b : sideTop;
   if (tabs.length && tabs[0].y < above - 1) faults.push(`the tabs overlap what is above them (tabs at ${tabs[0].y}, above ends at ${above})`);
-  if (tabs.length && tabs[0].y > above + 40) faults.push(`the tabs sit ${tabs[0].y - above}px below ${barEl ? "the toolbar" : "the clock"}`);
+  if (tabs.length && tabs[0].y > above + (barEl ? 40 : 44)) faults.push(`the tabs sit ${tabs[0].y - above}px below ${barEl ? "the toolbar" : "the clock"}`);
+  if (tabs.length && !barEl && tabs[0].y < clock + 12) faults.push(`the first tab starts at ${tabs[0].y}, under or against the clock (ends ${clock})`);
+  // on the clock's axis, 35 points in from the column's inner edge
+  for (const t of tabs) if (Math.abs(t.x + t.w / 2 - (left + 1 + 35)) > 3) faults.push(`a tab centred at ${t.x + t.w / 2}, not under the clock (${left + 36})`);
   if (tabs.length && tabs[tabs.length - 1].b > innerHeight) faults.push("the tabs run off the screen");
   if (back) {
     if (back.x < left || back.w < 44 || back.h < 44) faults.push(`Back at ${JSON.stringify(back)}`);
-    if (back.y < sideTop - 1) faults.push(`Back under the clock (top ${back.y}, the clock ends at ${sideTop})`);
+    if (back.y < clock + 12) faults.push(`Back under or against the clock (top ${back.y}, the clock ends at ${clock})`);
+    if (back.y > clock + 40) faults.push(`Back ${back.y - clock}px below the clock`);
     if (tabs.length && back.y >= tabs[0].y) faults.push("Back is not above the tabs");
   }
   if (more && (more.x < left || more.y < sideTop - 1 || (tabs.length && more.b > tabs[0].y))) faults.push(`the menu button at ${JSON.stringify(more)}`);
@@ -86,7 +93,7 @@ export default async function run(browser, { BASE, PASS, SHOTS }) {
       const hits = r ? await page.evaluate(under, r) : [];
       const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       let col = null;
-      if (size.column) col = await page.evaluate(column, r);
+      if (size.column) col = await page.evaluate(column, [r, size.clock]);
       else if (await page.evaluate(() => document.body.classList.contains("side"))) errors.push(`${size.name}, ${where}: the open screen upright took a column (it keeps the usual bars)`);
       console.log(`  duo ${size.name}, ${where}: ${hits.length} in the column${hits.length ? ": " + hits.slice(0, 12).join(" ") : ""}; ${over}px wider than the screen${col ? `; column: ${col.faults.length ? col.faults.join("; ") : "in place"}` : ""}`);
       if (hits.length) errors.push(`${size.name}, ${where}: in the right-hand column: ${hits.slice(0, 12).join(" ")}`);

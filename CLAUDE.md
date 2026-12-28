@@ -145,15 +145,21 @@ GitHub's `xcode-27` machines (newest Xcode there, 27.2 on 17 Dec 2026): an app b
 older SDK runs on the iPhone Duo in a compatibility box (an iPhone mini's 375-point shape,
 letterboxed), and Apple requires the 27 SDK from April 2027.
 
-The iPhone Duo (foldable, Oct 2026): front screen 466 x 678 points, open screen about
-626 x 890 (both 3x). Apple's "Designing for iPhone Duo" (Vertical controls): on the front screen
+The iPhone Duo (foldable, Oct 2026): front screen 466 x 678 points, open screen 669 x 951
+(both 3x; measured from his screenshots, 28 Dec 2026). Apple's "Designing for iPhone Duo" (Vertical controls): on the front screen
 and on the open screen on its side, the toolbar and the tab bar stand in one column on the
 trailing edge, under the Dynamic Island and status bar (84 points; `safe-area-inset-right`, top
 inset 0): Back first, then actions, then the overflow menu, then the tabs, with a space between the bars. The open screen
 upright keeps horizontal bars. The owner asked for this exactly (27 Dec 2026). `Side` in `app.js`
 sets `body.side` when one side inset is 44 or more, the other under 2 and the top under 2 (an
-iPhone on its side has both sides; upright Duo has a top inset), `--col-w`, and `--side-top` from
-the native `Windows.side` (the status bar's frame; a 120 px guess until it answers; on the Duo simulator iOS reports a 2-point bar, so the guess stands there; the safe area also arrives after start, so `Side` watches a probe with a ResizeObserver). In that mode
+iPhone on its side has both sides; upright Duo has a top inset), `--col-w`, and `--side-top` (`Side.head`): a table measured on his Duo, 172 on the front screen and 120 on
+the open screen on its side (the clock's group ends at 151 and 98 there; Apple's drawing leaves 19 pt
+before Back), pushed lower if iOS 27.1's occlusion reserved regions reach further (native
+`columnReport`, read by `Windows.side` and pushed as the window event `glside` from a `ColumnProbe`
+that UIKit re-lays out when a region changes, such as a Live Activity). One number cannot serve both
+poses: 108 sat under the clock on the front screen (v95). `statusBarFrame` is useless there (2 pt).
+The safe area also arrives after start, so `Side` watches a probe with a ResizeObserver. Controls
+stand on the clock's axis, 35 pt in from the column's inner edge; 22 pt between toolbar and tabs. In that mode
 the reader bar is `position: fixed` in the column (`fitReaderBar` sets `col-tight` instead of the
 width levels; `sideTitle` moves the crumb to a `.side-title` line over the page), `#tabs` follow the
 toolbar down the column (`--side-tool`, `Side.stack`; he found them too low at the foot, 27 Dec), the Aa menu becomes the ellipsis overflow and opens beside the column, sheets
@@ -331,7 +337,7 @@ code before fixing, fixes what is broken, and brings navigation changes to him a
 
 ## 9. State on 10 December 2026
 
-Shipped: web v95 (27 Dec 2026): the column's tabs raised to follow the toolbar (or the clock) instead of the foot, and the column begins at 108 px, after his Duo screenshot. Before that, web v94, TestFlight build 167 (27 Dec 2026): the iPhone Duo's side column, as Apple designs it (his ask,
+Shipped: web v96 (28 Dec 2026): the column's head per pose (table plus iOS reserved regions), controls on the clock's axis, after the panel (platform, design, QA) measured his screenshots; the `duo` spec now checks against the measured clock, not the app's own number. Before that, web v95 (27 Dec 2026): the column's tabs raised to follow the toolbar (or the clock) instead of the foot, and the column begins at 108 px, after his Duo screenshot. Before that, web v94, TestFlight build 167 (27 Dec 2026): the iPhone Duo's side column, as Apple designs it (his ask,
 "follow it exactly from apple"), after a five-lens panel (design, interaction, workflow,
 platform, QA, held to Apple's Duo HIG). Also from the panel: the place kept when unfolding right
 after a jump (`holdPlace` takes the place as it ends), the reader bar no longer stepping aside on

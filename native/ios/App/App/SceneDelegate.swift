@@ -105,6 +105,15 @@ class LibraryViewController: CAPBridgeViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // The iPhone Duo's column: a hidden probe that UIKit lays out again whenever a reserved
+        // region changes (the fold, the pose, a Live Activity growing the island), so the page
+        // hears where the clock ends each time (columnReport, pushSide).
+        let probe = ColumnProbe(frame: view.bounds)
+        probe.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        probe.isHidden = true
+        probe.isUserInteractionEnabled = false
+        probe.changed = { [weak self] in self?.pushSide() }
+        view.addSubview(probe)
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(keyboardCame(_:)), name: UIResponder.keyboardWillShowNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboardCame(_:)), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
@@ -123,11 +132,51 @@ class LibraryViewController: CAPBridgeViewController {
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
         if !keyboardUp { keepEdgeToEdge(settle: false) }
+        pushSide()
     }
 
     override func viewSafeAreaInsetsDidChange() {
         super.viewSafeAreaInsetsDidChange()
         if !keyboardUp { keepEdgeToEdge(settle: false) }
+        pushSide()
+    }
+
+    /// Where the system's own part of the iPhone Duo's column ends: the camera, the island and
+    /// the clock stand at its head, lower on the front screen than on the open screen on its side.
+    /// iOS 27.1 reports them as occlusion reserved regions in this view's points, margins included
+    /// (UIView.reservedRegions(kind:options:)). "top" is the lowest such region at the column's
+    /// head; 0 when there is none to read (older iOS), and the page then keeps its table.
+    func columnReport() -> [String: Any] {
+        guard isViewLoaded, let window = view.window else { return ["top": 0, "from": "none"] }
+        let v: UIView = view
+        let b = v.bounds, i = v.safeAreaInsets
+        func r(_ f: CGRect) -> [CGFloat] { [f.minX, f.minY, f.width, f.height].map { ($0 * 10).rounded() / 10 } }
+        var out: [String: Any] = ["safe": [i.top, i.right, i.bottom, i.left], "size": [b.width, b.height], "top": 0, "from": "none"]
+        if let bar = window.windowScene?.statusBarManager?.statusBarFrame { out["bar"] = r(v.convert(bar, from: window)) }
+        if #available(iOS 27.1, *) {
+            let right = i.right >= i.left
+            let w = max(i.right, i.left)
+            if w >= 44 {
+                let strip = right ? CGRect(x: b.width - w, y: 0, width: w, height: b.height)
+                                  : CGRect(x: 0, y: 0, width: w, height: b.height)
+                let regions = v.reservedRegions(kind: .occlusion, options: .includeInactive)
+                out["occ"] = regions.map { ["f": r($0.frame), "on": $0.isActive] }
+                let head = regions.filter { $0.isActive && $0.frame.intersects(strip) && $0.frame.minY < b.height / 3 }
+                    .map { $0.frame.maxY }.max() ?? 0
+                if head > 0 { out["top"] = (head * 10).rounded() / 10; out["from"] = "occlusion" }
+            }
+        }
+        return out
+    }
+
+    private var lastSide = ""
+    /// Tell the page (window event "glside") when the column's head has moved.
+    func pushSide() {
+        let rep = columnReport()
+        guard let data = try? JSONSerialization.data(withJSONObject: rep),
+              let json = String(data: data, encoding: .utf8), json != lastSide else { return }
+        lastSide = json
+        bridge?.triggerWindowJSEvent(eventName: "glside", data: json)
     }
 
     @objc private func keyboardCame(_ note: Notification) {
@@ -451,23 +500,12 @@ class WindowsPlugin: CAPInstancePlugin, CAPBridgedPlugin {
     /// Also the safe area as the view sees it, for the build's check.
     @objc func side(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
-            guard let view = self.library?.viewIfLoaded, let window = view.window else {
-                call.resolve(["top": 0])
+            guard let library = self.library, library.isViewLoaded else {
+                call.resolve(["top": 0, "from": "none"])
                 return
             }
-            let insets = view.safeAreaInsets
-            var result: [String: Any] = [
-                "safe": [insets.top, insets.right, insets.bottom, insets.left]
-            ]
-            if let bar = window.windowScene?.statusBarManager?.statusBarFrame, !bar.isEmpty {
-                let mine = view.convert(bar, from: window)
-                result["bar"] = [mine.minX, mine.minY, mine.width, mine.height]
-                // upright (taller than wide) it is the column's head; lying along the top it is not
-                result["top"] = mine.height > mine.width ? mine.maxY : 0
-            } else {
-                result["top"] = 0
-            }
-            call.resolve(result)
+            library.view.layoutIfNeeded()
+            call.resolve(library.columnReport())
         }
     }
 
@@ -484,5 +522,18 @@ class WindowsPlugin: CAPInstancePlugin, CAPBridgedPlugin {
             library.remember(hash: hash)
             call.resolve()
         }
+    }
+}
+
+/// A hidden view UIKit lays out again when a reserved region it read changes (the fold, the
+/// pose, a Live Activity in the island): Apple's documented pattern for
+/// UIView.reservedRegions(kind:options:), which re-runs updateConstraints for the regions read there.
+final class ColumnProbe: UIView {
+    var changed: (() -> Void)?
+    override class var requiresConstraintBasedLayout: Bool { true }
+    override func updateConstraints() {
+        if #available(iOS 27.1, *) { _ = reservedRegions(kind: .occlusion) }
+        super.updateConstraints()
+        DispatchQueue.main.async { [weak self] in self?.changed?() }
     }
 }

@@ -51,6 +51,7 @@ import * as Kept from "./lib/places.js";
       document.body.classList.toggle("side", this.on);
       document.body.classList.toggle("side-l", edge === "left");
       if (this.on) document.documentElement.style.setProperty("--col-w", Math.round(edge === "left" ? i.left : i.right) + "px");
+      this.head();
       if (was !== this.on || wasEdge !== edge) { this.native(); try { fitReaderBars(); placeMatchNav(); } catch (_) {} }
       this.stack();
       return this.on;
@@ -58,18 +59,35 @@ import * as Kept from "./lib/places.js";
     native() {
       try {
         if (!window.Capacitor?.isPluginAvailable?.("Windows")) return;
-        window.Capacitor.nativePromise("Windows", "side", {}).then((r) => {
-          // the clock and the camera: where the column's own buttons may begin
-          const top = Number(r?.top);
-          if (Number.isFinite(top) && top > 0) document.documentElement.style.setProperty("--side-top", Math.round(top + 8) + "px");
-          else document.documentElement.style.removeProperty("--side-top");
-          this.told = r || null;
-          console.log("GL-SIDE " + JSON.stringify({ edge: this.edge || "none", ...(r || {}) })); // for the build's check (native.yml)
-        }).catch(() => {});
+        window.Capacitor.nativePromise("Windows", "side", {}).then((r) => this.heard(r)).catch(() => {});
       } catch (_) {}
     },
     told: null,
+    // Where the column's own buttons begin: under the camera, the island and the clock. Measured
+    // on his Duo (28 Dec 2026, his screenshots, 3x): the clock's group ends at 151 pt on the front
+    // screen (the island stands above it there) and at 98 pt on the open screen on its side. Apple's
+    // drawing leaves 19 pt under it before Back. So 172 and 120, and lower still if iOS says its
+    // reserved region reaches further (a Live Activity in the island). One number cannot serve
+    // both poses: 108 sat under the clock on the front screen (v95), the foot was too low (v94).
+    TABLE: { front: 172, open: 120 },
+    head() {
+      if (!this.on) { document.documentElement.style.removeProperty("--side-top"); return; }
+      const pose = innerHeight > innerWidth ? "front" : "open";
+      let top = this.TABLE[pose];
+      const said = Number(this.told?.top);
+      if (this.told?.from === "occlusion" && Number.isFinite(said) && said > 0) top = Math.max(top, Math.round(said + 8));
+      document.documentElement.style.setProperty("--side-top", top + "px");
+    },
+    heard(r) {
+      if (typeof r === "string") { try { r = JSON.parse(r); } catch (_) { r = null; } }
+      this.told = r || null;
+      this.head();
+      console.log("GL-SIDE " + JSON.stringify({ edge: this.edge || "none", sideTop: getComputedStyle(document.documentElement).getPropertyValue("--side-top").trim(), ...(r || {}) })); // for the build's check (native.yml)
+    },
     start() {
+      // the native shell says when the clock's region moves (a fold, a turn, a Live Activity)
+      // (Capacitor's triggerWindowJSEvent copies the report's keys onto the event itself)
+      window.addEventListener("glside", (e) => { const d = {}; for (const k of ["top", "from", "safe", "size", "bar", "occ"]) if (e[k] !== undefined) d[k] = e[k]; this.heard(d); });
       this.apply();
       const again = () => { clearTimeout(this.timer); this.timer = setTimeout(() => { this.apply(); if (this.on) this.native(); }, 60); };
       window.addEventListener("resize", again);
@@ -107,7 +125,7 @@ import * as Kept from "./lib/places.js";
         if (getComputedStyle(b).position !== "fixed") return; // not standing in the column (full screen)
         h = Math.max(h, b.getBoundingClientRect().height);
       });
-      root.setProperty("--side-tool", h ? Math.round(h + 14) + "px" : "0px");
+      root.setProperty("--side-tool", h ? Math.round(h + 22) + "px" : "0px"); // 22: about twice the space inside a group, so the two bars read apart
     },
   };
   const monthName = (m) => (m === 4 ? "April" : m === 10 ? "October" : "");
