@@ -2,7 +2,7 @@
 // front screen, and on the open screen on its side, the system keeps a column down the right edge
 // (84 points on the front screen, read from the simulator in native.yml; its safe-area inset on the
 // right) and the app stands its own toolbar and tab bar in it: Back at the top under the clock and
-// the camera, the tabs at the foot. The open screen upright keeps the usual bars along the top and
+// the camera, the tabs straight after the toolbar. The open screen upright keeps the usual bars along the top and
 // the bottom. Nothing a person reads may sit in the column, and the column's menu opens on the
 // screen. Folding keeps the verse he came to. The insets are set the way env() would give them,
 // through the app's own --safe-* variables. Only class names and numbers are printed, never page text.
@@ -53,7 +53,13 @@ function column(stripW) {
   if (tabs.length !== 4) faults.push(`${tabs.length} tabs showing`);
   for (const t of tabs) if (t.x < left || t.w < 44 || t.h < 44) faults.push(`a tab at ${JSON.stringify(t)}`);
   for (let i = 1; i < tabs.length; i++) if (tabs[i].y <= tabs[i - 1].y) faults.push("the tabs are not one over another");
-  if (tabs.length && tabs[tabs.length - 1].b < innerHeight - 120) faults.push("the tabs are not at the foot");
+  // Apple's order, top to bottom: the clock, the toolbar, the tabs, with a space between the bars;
+  // the tabs follow the toolbar (or the clock, on a screen with none), not the foot (27 Dec 2026)
+  const barEl = [...document.querySelectorAll("#reader > .reader-bar, #panel > .reader-bar")].find((e) => e.getClientRects().length && getComputedStyle(e).position === "fixed");
+  const above = barEl ? box(barEl).b : sideTop;
+  if (tabs.length && tabs[0].y < above - 1) faults.push(`the tabs overlap what is above them (tabs at ${tabs[0].y}, above ends at ${above})`);
+  if (tabs.length && tabs[0].y > above + 40) faults.push(`the tabs sit ${tabs[0].y - above}px below ${barEl ? "the toolbar" : "the clock"}`);
+  if (tabs.length && tabs[tabs.length - 1].b > innerHeight) faults.push("the tabs run off the screen");
   if (back) {
     if (back.x < left || back.w < 44 || back.h < 44) faults.push(`Back at ${JSON.stringify(back)}`);
     if (back.y < sideTop - 1) faults.push(`Back under the clock (top ${back.y}, the clock ends at ${sideTop})`);

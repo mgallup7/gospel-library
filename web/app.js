@@ -52,6 +52,7 @@ import * as Kept from "./lib/places.js";
       document.body.classList.toggle("side-l", edge === "left");
       if (this.on) document.documentElement.style.setProperty("--col-w", Math.round(edge === "left" ? i.left : i.right) + "px");
       if (was !== this.on || wasEdge !== edge) { this.native(); try { fitReaderBars(); placeMatchNav(); } catch (_) {} }
+      this.stack();
       return this.on;
     },
     native() {
@@ -83,6 +84,30 @@ import * as Kept from "./lib/places.js";
         if (window.ResizeObserver) new ResizeObserver(again).observe(probe, { box: "border-box" });
       } catch (_) {}
       [250, 800, 2000, 5000].forEach((t) => setTimeout(again, t));
+    },
+    // the tabs follow the page's toolbar down the column: each bar's height is watched from the
+    // first time it is seen (the bars are drawn with their pages, after start)
+    watched: null, ro: null,
+    watch(b) {
+      try {
+        if (!window.ResizeObserver) return;
+        this.watched ||= new WeakSet();
+        this.ro ||= new ResizeObserver(() => this.stack());
+        if (!this.watched.has(b)) { this.watched.add(b); this.ro.observe(b, { box: "border-box" }); }
+      } catch (_) {}
+    },
+    // where the tabs begin: under the toolbar of the page on screen, with a space between the bars
+    stack() {
+      const root = document.documentElement.style;
+      if (!this.on) { root.removeProperty("--side-tool"); return; }
+      let h = 0;
+      document.querySelectorAll("#reader > .reader-bar, #panel > .reader-bar").forEach((b) => {
+        this.watch(b);
+        if (!b.getClientRects().length) return;
+        if (getComputedStyle(b).position !== "fixed") return; // not standing in the column (full screen)
+        h = Math.max(h, b.getBoundingClientRect().height);
+      });
+      root.setProperty("--side-tool", h ? Math.round(h + 14) + "px" : "0px");
     },
   };
   const monthName = (m) => (m === 4 ? "April" : m === 10 ? "October" : "");
@@ -4496,11 +4521,13 @@ import * as Kept from "./lib/places.js";
     bar.classList.toggle("has-windows", Windows.multiple); // the iPad app: Aa is always a menu, since "Open in a new window" lives in it
     bar.classList.remove(...BAR_LEVELS);
     if (Side.on && bar.matches("#reader > .reader-bar, #panel > .reader-bar")) {
-      if (!bar.getClientRects().length) return; // (a fixed bar has no offsetParent even when shown)
+      Side.watch(bar);
+      if (!bar.getClientRects().length) { Side.stack(); return; } // (a fixed bar has no offsetParent even when shown)
       // the column: a set order, not measured across. What does not fit down it goes into the
       // overflow menu from the bottom up (the lamp first), so Back and the menu always stay.
       bar.classList.remove("col-tight");
       if (bar.scrollHeight > bar.clientHeight + 1) bar.classList.add("col-tight");
+      Side.stack();
       return;
     }
     if (bar.offsetParent === null) return;
