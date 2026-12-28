@@ -75,7 +75,7 @@ import * as Kept from "./lib/places.js";
       const pose = innerHeight > innerWidth ? "front" : "open";
       let top = this.TABLE[pose];
       const said = Number(this.told?.top);
-      if (this.told?.from === "occlusion" && Number.isFinite(said) && said > 0) top = Math.max(top, Math.round(said + 8));
+      if (this.told?.from === "occlusion" && Number.isFinite(said) && said > 0) top = Math.max(top, Math.round(said)); // the region already holds Apple's margin (174 on the front screen in the simulator, 28 Dec 2026)
       document.documentElement.style.setProperty("--side-top", top + "px");
     },
     heard(r) {

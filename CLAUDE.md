@@ -154,7 +154,7 @@ upright keeps horizontal bars. The owner asked for this exactly (27 Dec 2026). `
 sets `body.side` when one side inset is 44 or more, the other under 2 and the top under 2 (an
 iPhone on its side has both sides; upright Duo has a top inset), `--col-w`, and `--side-top` (`Side.head`): a table measured on his Duo, 172 on the front screen and 120 on
 the open screen on its side (the clock's group ends at 151 and 98 there; Apple's drawing leaves 19 pt
-before Back), pushed lower if iOS 27.1's occlusion reserved regions reach further (native
+before Back), pushed lower if iOS 27.1's occlusion reserved regions reach further (their frames include Apple's margin; the Duo simulator's front screen reports the column's head region as 0 to 174, so 174 there) (native
 `columnReport`, read by `Windows.side` and pushed as the window event `glside` from a `ColumnProbe`
 that UIKit re-lays out when a region changes, such as a Live Activity). One number cannot serve both
 poses: 108 sat under the clock on the front screen (v95). `statusBarFrame` is useless there (2 pt).
